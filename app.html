@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：app.html　｜　放在 GitHub Pages：mountaintown-liff（畫面左下角的小字就是這裡的版本）
+ v2.21.0  2026-11-29 17:40  請假改呼叫 Supabase 雲端小程式 staff（LEAVE_FN：off／owner／all，目前 owner＝只有負責人走新系統）；取消餘假；新系統：特休算到分鐘、兼職可請病假、有特休餘額可請特休、事假一年上限與生理假每月 1 天、我的假期顯示事假／生理假統計、時數顯示到秒
  v2.20.1  2026-11-27 03:10  劃假可提早劃下一段：畫面上同時有「本次排班」與「可以先劃」兩段，分別送出；特休兩段合計
  v2.20.0  2026-11-27 02:10  劃假改成兩週一段（2027 起）：正職劃例假（最多 2 天）／特休、國定假日調移申請；兼職點可／不能上班；國定假日標示；後端改呼叫 Supabase 雲端小程式 staff
  v2.19.0  2026-11-19 22:55  打卡頁（讀取狀態、上下班打卡、取消剛才的打卡）改呼叫 Supabase 雲端小程式 clock；USE_CLOCK_FN 改 false 可切回 Apps Script
@@ -176,7 +177,7 @@ input[type="date"].input,input[type="time"].input{-webkit-appearance:none;appear
       <div class="menu-item" onclick="show('sClock')"><div class="menu-icon">✔️</div><div class="menu-name">打卡</div><div class="menu-sub">上班 / 下班</div></div>
       <div class="menu-item" onclick="loadAttendance()"><div class="menu-icon">📋</div><div class="menu-name">班表與出勤</div><div class="menu-sub">排班、打卡、請假</div></div>
       <div class="menu-item" onclick="openAllSchedule()"><div class="menu-icon">🗓️</div><div class="menu-name">全員班表</div><div class="menu-sub">查看所有人排班</div></div>
-      <div class="menu-item" onclick="openLeave()"><div class="menu-icon">📝</div><div class="menu-name">申請假期</div><div class="menu-sub">特休/餘假/事假/病假</div></div>
+      <div class="menu-item" onclick="openLeave()"><div class="menu-icon">📝</div><div class="menu-name">申請假期</div><div class="menu-sub">特休/事假/病假</div></div>
       <div class="menu-item" onclick="openMakeup()"><div class="menu-icon">🔫</div><div class="menu-name">補打卡</div><div class="menu-sub">忘記打卡補申請</div></div>
       <div class="menu-item" onclick="openWish()"><div class="menu-icon">🗓️</div><div class="menu-name">劃假</div><div class="menu-sub">下兩週例假、可上班日</div></div>
       <div class="menu-item soon" onclick="soon()"><div class="menu-icon">🎯</div><div class="menu-name">獎金進度</div><div class="menu-sub">即將開放</div></div>
@@ -268,7 +269,6 @@ input[type="date"].input,input[type="time"].input{-webkit-appearance:none;appear
       <div class="form-group"><label class="label">假別</label>
         <select class="select" id="lvType" onchange="onLvTypeChange()">
           <option value="特休">特休</option>
-          <option value="餘假">餘假</option>
           <option value="事假">事假</option>
           <option value="病假">病假</option>
           <option value="生理假">生理假</option>
@@ -295,7 +295,7 @@ input[type="date"].input,input[type="time"].input{-webkit-appearance:none;appear
       </div>
       <div class="form-group"><label class="label">原因（選填）</label><input type="text" class="input" id="lvReason" maxlength="200" placeholder="例：看診"></div>
       <button class="btn btn-primary" id="btnLv" onclick="submitLeave()">送出申請</button>
-      <div class="hint">只能在有排班的日子請假，沒排班的日子會自動略過。送出後由負責人審核，結果會用 LINE 通知您。特休、餘假的請假時間必須是 30 分鐘的倍數（例如 1 小時、1.5 小時）。</div>
+      <div class="hint" id="lvHint">只能在有排班的日子請假，沒排班的日子會自動略過。送出後由負責人審核，結果會用 LINE 通知您。特休的請假時間必須是 30 分鐘的倍數（例如 1 小時、1.5 小時）。</div>
     </div>
     <div class="card" id="lvList"></div>
   </div>
@@ -357,7 +357,7 @@ input[type="date"].input,input[type="time"].input{-webkit-appearance:none;appear
 </div>
 
 <div class="toast" id="toast"></div>
-<div style="position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) - 10px);left:30px;font-size:9px;color:#ccc;pointer-events:none;z-index:10000">v2.20.1</div>
+<div style="position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) - 10px);left:30px;font-size:9px;color:#ccc;pointer-events:none;z-index:10000">v2.21.0</div>
 
 <script>
 const LIFF_ID = '2011700774-SyRPvpY4';
@@ -421,6 +421,10 @@ const call = (action, data) => apiPost(API, action, data);          // LIFF API
 const payCall = (action, data) => apiPost(PAY_API, action, data);   // 薪資 API
 const staffCall = (action, data) => apiPost(STAFF_API, action, data);   // 員工端（劃假）
 const clockCall = (action, data) => apiPost(USE_CLOCK_FN ? CLOCK_API : API, action, data);   // 打卡頁（讀取狀態、打卡、取消）
+// 請假改由 Supabase 雲端小程式 staff 處理（分兩階段上線）：'off'＝全部走 Apps Script；'owner'＝只有負責人走新系統；'all'＝所有人走新系統
+const LEAVE_FN = 'owner';
+const leaveNew = () => LEAVE_FN === 'all' || (LEAVE_FN === 'owner' && window.myRole === '負責人');
+const leaveCall = (action, data) => leaveNew() ? staffCall(action, data) : call(action, data);   // 請假（申請、我的假期、取消、審核、作廢）
 
 // ─ 薪資單 ─
 let paySlip = null, payView = null;
@@ -1084,12 +1088,12 @@ function doneCard(x) {
 async function voidRecord(kind, id) {
   if (reviewing) return;
   const reason = prompt(kind === 'leave'
-    ? '作廢原因（員工會收到通知；特休、餘假會退還餘額，可留空）'
+    ? '作廢原因（員工會收到通知；特休會退還餘額，可留空）'
     : '作廢原因（員工會收到通知；對應的打卡紀錄會一併作廢，可留空）');
   if (reason === null) return;
   reviewing = true;
   try {
-    const r = await call(kind === 'leave' ? 'voidLeave' : 'voidMakeup',
+    const r = await (kind === 'leave' ? leaveCall : call)(kind === 'leave' ? 'voidLeave' : 'voidMakeup',
       kind === 'leave' ? {leaveId: id, reason} : {requestId: id, reason});
     if (r.error) toast('❌ ' + r.error, 5000); else toast('已作廢，已通知員工');
   } catch (e) { toast('❌ ' + (e.message || e), 4500); }
@@ -1102,7 +1106,7 @@ async function renderReview() {
   const box = document.getElementById('reviewList');
   box.innerHTML = '<div class="card" style="text-align:center"><div class="spinner" style="margin:8px auto"></div></div>';
   try {
-    const [mk, lv] = await Promise.all([call('pendingMakeups'), call('pendingLeaves')]);
+    const [mk, lv] = await Promise.all([call('pendingMakeups'), leaveCall('pendingLeaves')]);
     if (mk.error) { box.innerHTML = '<div class="card">' + esc(mk.error) + '</div>'; return; }
     if (lv.error) { box.innerHTML = '<div class="card">' + esc(lv.error) + '</div>'; return; }
     if (!mk.items.length && !lv.items.length) {
@@ -1120,12 +1124,13 @@ function leaveCard(x) {
   const id = esc(x.leave_id);
   return '<div class="card">' +
     '<div style="font-size:15px;font-weight:600">' + esc(x.name) + '　' + esc(x.work_date.slice(5)) + ' 週' + dowOf(x.work_date) + '</div>' +
-    '<div style="font-size:18px;margin:8px 0">' + esc(x.leave_type) + ' <b>' + esc(x.start) + '–' + esc(x.end) + '</b> <span style="font-size:13px;color:#666">（' + fmtDur(x.minutes) + '）</span></div>' +
+    '<div style="font-size:18px;margin:8px 0">' + esc(x.leave_type) + ' <b>' + esc(x.start) + '–' + esc(x.end) + '</b> <span style="font-size:13px;color:#666">（' + (x.seconds != null ? fmtSec(x.seconds) : fmtDur(x.minutes)) + '）</span></div>' +
     '<div style="font-size:13px;color:#444;margin-bottom:8px">原因：' + esc(x.reason || '—') + '</div>' +
     '<div style="font-size:12px;color:#666">當天班表：' + esc(sched) + '</div>' +
     (x.covering_name ? '<div style="font-size:12px;color:#666;margin-top:4px">代班人：' + covText(x) + '</div>' : '') +
     (x.remaining_min !== null ? '<div style="font-size:12px;color:#666;margin-top:4px">' + esc(x.leave_type) + '目前餘額：' + fmtDur(x.remaining_min) + '</div>' : '') +
     (x.menstrualNote ? '<div style="font-size:12px;color:#e65100;margin-top:4px">⚠️ ' + esc(x.menstrualNote) + '</div>' : '') +
+    (x.personalNote ? '<div style="font-size:12px;color:#666;margin-top:4px">' + esc(x.personalNote) + '</div>' : '') +
     '<div class="btn-row"><button class="btn btn-primary" onclick="doReviewLeave(\'' + id + '\',\'approve\')">核准</button>' +
     '<button class="btn btn-secondary" onclick="doReviewLeave(\'' + id + '\',\'reject\')">拒絕</button></div></div>';
 }
@@ -1207,11 +1212,12 @@ async function openLeave() {
   const sel = document.getElementById('lvType');
   // 兼職只能請「請假」（記錄為事假）、生理假、颱風假
   const part = window.myEmploymentType === '兼職';
+  const allow = leaveNew() && window.lvTypes ? window.lvTypes : (part ? ['事假', '生理假', '颱風假'] : null);   // 新系統：後端決定可以請哪些假
   Array.from(sel.options).forEach(o => {
-    o.hidden = part && ['事假', '生理假', '颱風假'].indexOf(o.value) < 0;
+    o.hidden = !!allow && allow.indexOf(o.value) < 0;
     if (o.value === '事假') o.textContent = part ? '請假' : '事假';
   });
-  if (sel.selectedOptions[0] && sel.selectedOptions[0].hidden) sel.value = part ? '事假' : '特休';
+  if (sel.selectedOptions[0] && sel.selectedOptions[0].hidden) sel.value = allow ? (allow.filter(t => t !== '特休')[0] || allow[0]) : '特休';
   const today = taipeiToday();
   const d = document.getElementById('lvDate'), e = document.getElementById('lvEnd');
   d.min = addDays(today, -14); d.max = addDays(today, 60);
@@ -1279,12 +1285,19 @@ function setTime24Step(id, step) {
   fillT24Minutes(document.querySelector('.time24[data-for="' + id + '"]'), step);
   syncT24(id);
 }
-// 特休、餘假的分鐘只能選 00／30；其他假別 00–59
+// 舊系統：特休的分鐘只能選 00／30；新系統（Supabase）特休算到分鐘，一律 00–59
 function onLvTypeChange() {
-  const quota = ['特休', '餘假'].indexOf(document.getElementById('lvType').value) >= 0;
+  const quota = !leaveNew() && document.getElementById('lvType').value === '特休';
   ['lvFrom', 'lvTo'].forEach(id => setTime24Step(id, quota ? 30 : 1));
 }
 // 分鐘 → 顯示：30 的倍數顯示小時（7.5 小時），其他顯示「幾小時幾分」
+// 秒 → 顯示：整半小時顯示小時，其他「幾小時幾分幾秒」
+function fmtSec(sec) {
+  sec = Math.round(Number(sec) || 0);
+  if (sec % 1800 === 0) { const h = sec / 3600; return (Number.isInteger(h) ? h : h.toFixed(1)) + ' 小時'; }
+  const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), s = sec % 60;
+  return [h ? h + ' 小時' : '', m ? m + ' 分鐘' : '', s ? s + ' 秒' : ''].filter(Boolean).join(' ');
+}
 function fmtDur(min) {
   min = Math.round(Number(min) || 0);
   if (min % 30 === 0) { const h = min / 60; return (Number.isInteger(h) ? h : h.toFixed(1)) + ' 小時'; }
@@ -1319,7 +1332,7 @@ async function submitLeave() {
   const btn = document.getElementById('btnLv');
   btn.disabled = true; btn.textContent = '送出中...';
   try {
-    const r = await call('submitLeave', {type, date, full: !part, endDate: part ? '' : endDate, from, to,
+    const r = await leaveCall('submitLeave', {type, date, full: !part, endDate: part ? '' : endDate, from, to,
       reason: document.getElementById('lvReason').value.trim(),
       coveringEmployeeId: document.getElementById('lvCovering').value, coveringFrom: covFrom, coveringTo: covTo});
     if (r.error) toast('❌ ' + r.error, 5000);
@@ -1340,17 +1353,42 @@ async function loadMyLeaves() {
   const bal = document.getElementById('lvBal'), box = document.getElementById('lvList');
   bal.innerHTML = '<div style="color:#999;font-size:13px">載入中...</div>'; box.innerHTML = '';
   try {
-    const r = await call('myLeaves');
+    const r = await leaveCall('myLeaves');
     if (r.error) { bal.textContent = r.error; return; }
-    bal.style.display = window.myEmploymentType === '兼職' ? 'none' : '';   // 兼職的特休暫時不在 LIFF 顯示
-    bal.innerHTML = '<div style="font-size:13px;color:#666;margin-bottom:6px">我的假期餘額</div>' +
-      ((r.balances || []).length
-        ? r.balances.map(b => '<div class="stat-row"><span>' + esc(b.type) + '（' + esc(b.expiry) + ' 到期）</span><span class="stat-val">' + fmtDur(b.remaining_min) + '</span></div>').join('')
-        : '<div style="color:#999;font-size:13px">尚未設定特休／餘假餘額，需要請特休或餘假請聯絡負責人</div>');
+    const isNew = !!r.types;                 // 新系統（Supabase）才有 types、stats
+    const part = window.myEmploymentType === '兼職';
+    if (isNew) {
+      window.lvTypes = r.types;
+      const sel = document.getElementById('lvType');
+      Array.from(sel.options).forEach(o => { o.hidden = r.types.indexOf(o.value) < 0; });
+      if (sel.selectedOptions[0] && sel.selectedOptions[0].hidden) { sel.value = r.types.filter(t => t !== '特休')[0] || r.types[0]; onLvTypeChange(); }
+      document.getElementById('lvHint').textContent = '只能在有排班的日子請假，沒排班的日子會自動略過。送出後由負責人審核，結果會用 LINE 通知您。';
+    }
+    const bals = (r.balances || []).filter(b => b.type !== '餘假');
+    let st = '';
+    if (r.stats) {
+      const s = r.stats;
+      st = '<div style="font-size:13px;color:#666;margin:10px 0 6px">今年統計</div>' +
+        '<div class="stat-row"><span>' + esc(lvName('事假')) + '（含待審核）</span><span class="stat-val">' + fmtSec(s.personal_used_sec) +
+          (s.personal_limit_sec != null ? ' ／ 上限 ' + fmtSec(s.personal_limit_sec) : '') + '</span></div>' +
+        '<div class="stat-row"><span>生理假　本月</span><span class="stat-val">' + s.menstrual_month_days + ' ／ 1 天</span></div>' +
+        '<div class="stat-row"><span>生理假　今年已核准</span><span class="stat-val">' + s.menstrual_year_days + ' 天' +
+          (s.menstrual_year_days > s.menstrual_free_days ? '（超過 ' + s.menstrual_free_days + ' 天的部分併入病假）' : '（前 ' + s.menstrual_free_days + ' 天不併入病假）') + '</span></div>';
+    }
+    const balHtml = '<div style="font-size:13px;color:#666;margin-bottom:6px">我的假期餘額</div>' +
+      (bals.length
+        ? bals.map(b => '<div class="stat-row"><span>' + esc(b.type) + '（' + esc(b.expiry) + ' 到期）</span><span class="stat-val">' + (b.remaining_sec != null ? fmtSec(b.remaining_sec) : fmtDur(b.remaining_min)) + '</span></div>').join('')
+        : '<div style="color:#999;font-size:13px">目前沒有特休餘額</div>');
+    // 兼職：舊系統不顯示；新系統有特休餘額才顯示餘額，統計一律顯示
+    if (part && !isNew) bal.style.display = 'none';
+    else {
+      bal.style.display = '';
+      bal.innerHTML = (part && !bals.length) ? st.replace('margin:10px 0 6px', 'margin:0 0 6px') : balHtml + st;
+    }
     const rows = (r.items || []).map(x =>
       '<div class="list-item"><div><div style="font-size:13px;font-weight:500">' + esc(x.work_date.slice(5)) +
       ' <span style="font-size:11px;color:#999">週' + dowOf(x.work_date) + '</span> · ' + esc(lvName(x.leave_type)) + ' ' + fmt(x.start_datetime) + '–' + fmt(x.end_datetime) +
-      '（' + fmtDur(x.leave_minutes) + '）</div>' +
+      '（' + (x.leave_seconds != null ? fmtSec(x.leave_seconds) : fmtDur(x.leave_minutes)) + '）</div>' +
       '<div style="font-size:12px;color:#666">' + esc(x.reason || '') + (x.status === 'rejected' && x.review_note ? '　說明：' + esc(x.review_note) : '') +
       (x.covering_name ? '　代班：' + covText(x) : '') +
       (x.menstrualNote ? '</div><div style="font-size:11px;color:#e65100;margin-top:2px">⚠️ ' + esc(x.menstrualNote) : '') + '</div></div>' +
@@ -1365,7 +1403,7 @@ async function loadMyLeaves() {
 async function cancelLeave(id) {
   if (!confirm('確定取消這筆請假申請？')) return;
   try {
-    const r = await call('cancelLeave', {leaveId: id});
+    const r = await leaveCall('cancelLeave', {leaveId: id});
     toast(r.error ? '❌ ' + r.error : '已取消', 4000);
   } catch (e) { toast('❌ ' + (e.message || e), 4500); }
   loadMyLeaves();
@@ -1379,10 +1417,10 @@ async function doReviewLeave(id, decision) {
     const n = prompt('拒絕原因（員工會收到，可留空）');
     if (n === null) return;
     note = n;
-  } else if (!confirm('確定核准這筆請假？（特休、餘假會同時扣除餘額）')) return;
+  } else if (!confirm('確定核准這筆請假？（特休會同時扣除餘額）')) return;
   reviewing = true;
   try {
-    const r = await call('reviewLeave', {leaveId: id, decision, note});
+    const r = await leaveCall('reviewLeave', {leaveId: id, decision, note});
     if (r.error) toast('❌ ' + r.error, 5500);
     else toast(decision === 'approve' ? '✅ 已核准，已通知員工' : '已拒絕，已通知員工');
   } catch (e) { toast('❌ ' + (e.message || e), 4500); }
