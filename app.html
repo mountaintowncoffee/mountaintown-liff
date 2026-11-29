@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：app.html　｜　放在 GitHub Pages：mountaintown-liff（畫面左下角的小字就是這裡的版本）
+ v2.21.1  2026-11-29 17:05  請假開關 LEAVE_FN 改成 all：所有人都走 Supabase 新系統（改回 'owner' 或 'off' 可退回）
  v2.21.0  2026-11-29 17:40  請假改呼叫 Supabase 雲端小程式 staff（LEAVE_FN：off／owner／all，目前 owner＝只有負責人走新系統）；取消餘假；新系統：特休算到分鐘、兼職可請病假、有特休餘額可請特休、事假一年上限與生理假每月 1 天、我的假期顯示事假／生理假統計、時數顯示到秒
  v2.20.1  2026-11-27 03:10  劃假可提早劃下一段：畫面上同時有「本次排班」與「可以先劃」兩段，分別送出；特休兩段合計
  v2.20.0  2026-11-27 02:10  劃假改成兩週一段（2027 起）：正職劃例假（最多 2 天）／特休、國定假日調移申請；兼職點可／不能上班；國定假日標示；後端改呼叫 Supabase 雲端小程式 staff
@@ -357,7 +358,7 @@ input[type="date"].input,input[type="time"].input{-webkit-appearance:none;appear
 </div>
 
 <div class="toast" id="toast"></div>
-<div style="position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) - 10px);left:30px;font-size:9px;color:#ccc;pointer-events:none;z-index:10000">v2.21.0</div>
+<div style="position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) - 10px);left:30px;font-size:9px;color:#ccc;pointer-events:none;z-index:10000">v2.21.1</div>
 
 <script>
 const LIFF_ID = '2011700774-SyRPvpY4';
@@ -422,7 +423,7 @@ const payCall = (action, data) => apiPost(PAY_API, action, data);   // 薪資 AP
 const staffCall = (action, data) => apiPost(STAFF_API, action, data);   // 員工端（劃假）
 const clockCall = (action, data) => apiPost(USE_CLOCK_FN ? CLOCK_API : API, action, data);   // 打卡頁（讀取狀態、打卡、取消）
 // 請假改由 Supabase 雲端小程式 staff 處理（分兩階段上線）：'off'＝全部走 Apps Script；'owner'＝只有負責人走新系統；'all'＝所有人走新系統
-const LEAVE_FN = 'owner';
+const LEAVE_FN = 'all';
 const leaveNew = () => LEAVE_FN === 'all' || (LEAVE_FN === 'owner' && window.myRole === '負責人');
 const leaveCall = (action, data) => leaveNew() ? staffCall(action, data) : call(action, data);   // 請假（申請、我的假期、取消、審核、作廢）
 
