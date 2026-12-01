@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：app.html　｜　放在 GitHub Pages：mountaintown-liff（畫面左下角的小字就是這裡的版本）
+ v2.23.0  2026-12-01 19:50  班表改顯示上下班時間（不再顯示 A／B／🍰 代號）：「班表與出勤」每天顯示時間＋崗位、國定假日標名稱；打卡頁今日班表、「全員班表」格子顯示上下班時間＋崗位符號、休假顯示假別文字（淺灰）、國定假日日期格上底色，資料改由 Supabase 雲端小程式 staff（allSchedule）提供；修正 v2.20.0 起「週幾」顯示成數字的問題
  v2.22.0  2026-12-01 18:40  國定假日出勤：首頁提示卡＋「國定假日」頁（每筆按「補休」或「領薪」、選擇期限、可休到哪天、已排在哪天）；劃假正職多一個假別「國定假日」（用補休），顯示可用天數
  v2.21.2  2026-11-29 17:38  請假相關畫面改看「勞動類型」：負責人不當兼職處理（事假照原名、選單照正職、顯示餘額）；與後端 labor_type 相同規則
  v2.21.1  2026-11-29 17:05  請假開關 LEAVE_FN 改成 all：所有人都走 Supabase 新系統（改回 'owner' 或 'off' 可退回）
@@ -125,6 +126,11 @@ input[type="date"].input,input[type="time"].input{-webkit-appearance:none;appear
 .leave-chip{font-size:9px;color:#999;background:var(--border);border-radius:5px;padding:1px 4px}
 .leave-chip.req{font-size:12px;font-weight:600;color:#d32f2f}
 .shift-chip{position:relative}
+.tcell{display:flex;flex-direction:column;align-items:center;line-height:1.2;font-size:10px;position:relative;padding:1px 0}
+.tcell .p{font-size:10px;color:#666}.tcell.part::after{content:'';position:absolute;top:-2px;right:-4px;width:7px;height:7px;border-radius:50%;background:#d32f2f;border:1px solid #fff}
+.tcell .cv{font-size:9px;color:#1565c0}
+.lvtxt{font-size:10px;color:#aaa;line-height:1.2;text-align:center}.lvtxt.req{color:#d32f2f}
+.sgrid .daycell.dp{background:#fbe7cf}.sgrid .daycell.dp .w{color:#8a4a00}
 .shift-chip.part::after{content:'';position:absolute;top:-3px;right:-3px;width:8px;height:8px;border-radius:50%;background:#d32f2f;border:1px solid #fff}
 .tabs{display:flex;gap:8px;margin-bottom:12px}
 .tabs button{flex:1;padding:10px;border:1px solid var(--border);border-radius:8px;background:#fff;font-size:14px;cursor:pointer}
@@ -239,14 +245,6 @@ input[type="date"].input,input[type="time"].input{-webkit-appearance:none;appear
       <button onclick="shiftAllMonth(1)">›</button>
     </div>
     <div class="card" style="padding:0;overflow:hidden">
-      <div class="sched-legend" style="flex-direction:column;align-items:flex-start;gap:4px">
-        <div style="display:flex;flex-wrap:wrap;gap:10px">
-          <span><i class="dot dot-A"></i>10:30–19:00</span><span><i class="dot dot-B"></i>13:00–19:00</span><span><i class="dot dot-W"></i>12:00–18:00</span><span><i class="dot dot-ev"></i>活動班（時間不固定）</span>
-        </div>
-        <div style="display:flex;flex-wrap:wrap;gap:10px">
-          <span class="pos-ico">☆領班</span><span class="pos-ico">Θ吧台</span><span class="pos-ico">☺︎外場</span><span class="pos-ico">🍰工作室班</span>
-        </div>
-      </div>
       <div class="grid-wrap"><div id="allSchedGrid"></div></div>
     </div>
   </div>
@@ -747,7 +745,7 @@ const SHIFT_NAME = {A: 'A 班', B: 'B 班', W: '工作室班', 活: '活動班'}
 // 班別說明文字：活動班沒有固定上下班時間，其他班別顯示起訖時間與崗位
 function shiftDesc(s) {
   if (s.shift_code === '活') return SHIFT_NAME['活'] + '（時間不固定，事後補打卡）';
-  return (SHIFT_NAME[s.shift_code] || s.shift_code) + ' ' + s.start + '–' + s.end + (s.position ? ' · ' + s.position : '');
+  return s.start + '–' + s.end + (s.shift_code === 'W' ? ' · 工作室' : s.position ? ' · ' + s.position : '');
 }
 
 async function loadClock() {
@@ -886,8 +884,10 @@ async function renderAtt() {
   try {
     const who = document.getElementById('attWho'), params = {year: attY, month: attM};
     if (window.myRole === '負責人' && who && who.value && who.value !== window.myEmployeeId) params.employeeId = who.value;
-    const r = await call('myMonthView', params);
-    if (seq !== attSeq) return;                       // 已切換月份或人，丟掉舊結果
+    const [r, hr] = await Promise.all([call('myMonthView', params),
+      staffCall('monthHolidays', {year: attY, month: attM}).catch(() => ({}))]);
+    if (seq !== attSeq) return;
+    const holBy = {}; ((hr && hr.holidays) || []).forEach(h => { if (h.double_pay) holBy[h.date] = h.name; });                       // 已切換月份或人，丟掉舊結果
     if (r.error) { sum.textContent = r.error; return; }
     const today = r.today, byDate = {}, leaveBy = {}, schedBy = {};
     (r.records || []).forEach(x => { (byDate[x.work_date] = byDate[x.work_date] || []).push(x); });
@@ -912,16 +912,20 @@ async function renderAtt() {
 
       // 沒有班、沒有打卡、沒有請假：只是休息日／例假，淡灰一行
       if (!segs.length && !lvs.length && !hasShift) {
-        rows.push('<div class="list-item" style="padding:6px 0;opacity:.7"><div style="font-size:12px;color:#999">' + esc(d.slice(5)) +
-          ' 週' + dowOf(d) + '　' + esc(sd && sd.leave ? sd.leave.label : '—') + '</div></div>');
+        rows.push('<div class="list-item" style="padding:6px 0"><div style="font-size:12px;color:#aaa">' + esc(d.slice(5)) +
+          ' 週' + dowOf(d) + '　' + esc(sd && sd.leave ? sd.leave.label : '—') +
+          (holBy[d] ? ' <span style="color:#b5651d">' + esc(holBy[d]) + '</span>' : '') + '</div></div>');
         return;
       }
       let lines = '';
       if (hasShift) {
-        const sh = sd.shift, t = (sh.code === '活' ? '時間不固定' : esc(sh.start) + '–' + esc(sh.end)) + (sh.position ? ' · ' + esc(sh.position) : '');
+        const sh = sd.shift;
+        const tm = sh.start && sh.end ? esc(sh.start) + '–' + esc(sh.end) : (sh.code === '活' ? '活動（時間不固定）' : '');
+        const pos = sh.code === 'W' ? '🍰 工作室' : sh.code === '活' ? (sh.start ? '活動' : '') : sh.position ? (POS_ICON[sh.position] || '') + ' ' + esc(sh.position) : '';
+        const t = (sh.cover ? '代班 ' : '') + '<b style="font-weight:600">' + tm + '</b>' + (pos ? ' ' + pos : '');
         lines += fullLeave
-          ? '<div style="font-size:12px;color:#aaa;text-decoration:line-through">原班 ' + esc(sh.label) + ' ' + t + '</div>'
-          : '<div style="font-size:13px"><span class="sched-chip chip-' + esc(sh.code) + '">' + esc(sh.label) + '</span> ' + t + '</div>';
+          ? '<div style="font-size:12px;color:#aaa;text-decoration:line-through">原班 ' + t.replace(/<\/?b[^>]*>/g, '') + '</div>'
+          : '<div style="font-size:13px">' + t + '</div>';
       }
       if (segs.length) lines += '<div style="font-size:12px;color:#666">打卡 ' +
         segs.map(s => fmt(s.a) + '–' + (s.b ? fmt(s.b) : '未下班')).join('、') + '</div>';
@@ -946,7 +950,8 @@ async function renderAtt() {
         : lvs.length ? '<span class="badge blue">請假</span>'
         : (hasShift && d < today ? '<span class="badge gray">無打卡</span>' : '');
       rows.push('<div class="list-item"' + (d === today ? ' id="attToday" style="background:#fffde7"' : '') + '><div><div style="font-size:13px;font-weight:500">' +
-        esc(d.slice(5)) + ' <span style="font-size:11px;color:#999">週' + dowOf(d) + '</span></div>' + lines + '</div>' + tag + '</div>');
+        esc(d.slice(5)) + ' <span style="font-size:11px;color:#999">週' + dowOf(d) + '</span>' +
+        (holBy[d] ? ' <span style="font-size:11px;color:#b5651d">' + esc(holBy[d]) + (hasShift && !fullLeave ? '・國定假日出勤' : '') + '</span>' : '') + '</div>' + lines + '</div>' + tag + '</div>');
     });
     sum.innerHTML = '<div class="stat-row"><span>排班天數</span><span class="stat-val">' + shiftDays + ' 天</span></div>' +
       '<div class="stat-row"><span>出勤天數</span><span class="stat-val">' + Object.keys(byDate).length + ' 天</span></div>' +
@@ -1562,34 +1567,31 @@ async function renderAllSchedule() {
   const box = document.getElementById('allSchedGrid');
   box.innerHTML = '<div style="text-align:center;padding:16px"><div class="spinner" style="margin:0 auto"></div></div>';
   try {
-    const r = await call('allMonthSchedule', {year: allY, month: allM});
+    const r = await staffCall('allSchedule', {year: allY, month: allM});
     if (r.error) { box.textContent = r.error; return; }
     if (!r.employees.length) { box.innerHTML = '<div style="text-align:center;color:#999;padding:12px">這個月還沒有排班</div>'; return; }
-    const n = r.employees.length;
-    box.style.gridTemplateColumns = '';
-    const y0 = allY, m0 = allM;
-    let html = '<div class="sgrid" style="grid-template-columns:34px repeat(' + n + ', 40px)">';
+    const n = r.employees.length, y0 = allY, m0 = allM, hol = {};
+    (r.holidays || []).forEach(h => { if (h.double_pay) hol[Number(h.date.slice(8, 10))] = h.name; });
+    let html = '<div class="sgrid" style="grid-template-columns:34px repeat(' + n + ', 46px)">';
     html += '<div class="cell hcell corner"></div>';
     r.employees.forEach(e => { html += '<div class="cell hcell">' + verticalName(e.name) + '</div>'; });
     for (let d = 1; d <= r.days; d++) {
       const dow = WEEKDAYS[new Date(y0 + '-' + String(m0).padStart(2, '0') + '-' + String(d).padStart(2, '0') + 'T12:00:00+08:00').getDay()];
-      html += '<div class="cell daycell"><span class="d">' + d + '</span><span class="w">' + dow + '</span></div>';
+      html += '<div class="cell daycell' + (hol[d] ? ' dp' : '') + '"' + (hol[d] ? ' title="' + esc(hol[d]) + '"' : '') + '><span class="d">' + d + '</span><span class="w">' + dow + '</span></div>';
       r.employees.forEach(e => {
         const c = e.cells[d];
         if (!c) { html += '<div class="cell"></div>'; return; }
-        if (c.isLeave) {
-          html += '<div class="cell"><span class="leave-chip' + (c.fromRequest ? ' req' : '') + '">' + esc(c.code) + '</span></div>';
-        } else if (c.code === 'W') {
-          html += '<div class="cell"><span class="shift-chip shift-W' + (c.partialLeave ? ' part' : '') + '">🍰</span></div>';
-        } else if (c.code === '活') {
-          html += '<div class="cell"><span class="shift-chip shift-ev' + (c.partialLeave ? ' part' : '') + '">活</span></div>';
-        } else {
-          const ico = c.position ? (POS_ICON[c.position] || '') : '';
-          html += '<div class="cell"><span class="shift-chip shift-' + c.code + (c.partialLeave ? ' part' : '') + '">' + ico + '</span></div>';
+        if (c.leave) {
+          const nm = c.leave === '國定假日' ? '國定<br>假日' : esc(c.leave);
+          html += '<div class="cell"><span class="lvtxt' + (c.req ? ' req' : '') + '">' + nm + '</span></div>';
+          return;
         }
+        const ico = c.code === 'W' ? '🍰' : c.pos ? (POS_ICON[c.pos] || '') : '';
+        const body = c.start && c.end ? esc(c.start) + '<br>' + esc(c.end) + ico : (c.code === '活' ? '活動' : ico || esc(c.code));
+        html += '<div class="cell"><span class="tcell' + (c.part ? ' part' : '') + '">' + body + (c.cover ? '<span class="cv">代班</span>' : '') + '</span></div>';
       });
     }
-    html += '</div><div class="hint" style="margin-top:8px">紅字＝已核准的整班請假；格子右上角紅點＝部分時段請假</div>';
+    html += '</div><div class="hint" style="margin-top:8px">☆ 領班　Θ 吧台　☺︎ 外場　🍰 工作室<br>橘色日期＝國定假日（雙倍薪資日）　灰字＝休假　紅字＝已核准的整班請假　紅點＝部分時段請假</div>';
     box.innerHTML = html;
   } catch (e) { box.textContent = e.message || e; }
 }
@@ -1602,7 +1604,7 @@ function wishP() { return wishData.periods[wishIdx]; }
 const WDOW = ['日','一','二','三','四','五','六'];
 function mdStr(ds) { return Number(ds.slice(5, 7)) + '/' + Number(ds.slice(8, 10)); }
 function addDay(ds, n) { const d = new Date(ds + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
-function dowOf(ds) { return new Date(ds + 'T12:00:00Z').getUTCDay(); }
+function wdNum(ds) { return new Date(ds + 'T12:00:00Z').getUTCDay(); }
 function wishDays(from, to) { const out = []; for (let d = from; d <= to; d = addDay(d, 1)) out.push(d); return out; }
 function wishHol(ds) { return (wishData.holidays || []).find(h => h.date === ds && h.double_pay); }
 async function openWish() {
@@ -1627,9 +1629,9 @@ function wishSel(i) {
 function wishCal() {
   const p = wishP();
   let h = '<div class="wcal">' + WDOW.map(x => '<div class="wh">' + x + '</div>').join('');
-  for (let i = 0; i < dowOf(p.start); i++) h += '<div></div>';
+  for (let i = 0; i < wdNum(p.start); i++) h += '<div></div>';
   wishDays(p.start, p.end).forEach(ds => {
-    const t = wishMap[ds], dw = dowOf(ds), hol = wishHol(ds);
+    const t = wishMap[ds], dw = wdNum(ds), hol = wishHol(ds);
     const label = t === '例假' ? '例' : t === '特休' ? '特' : t === '國定假日' ? '國' : t || '';
     h += '<div class="wd' + (dw === 0 || dw === 6 ? ' we' : '') + (t ? ' t' + t : '') + (hol ? ' hol' : '') + '" onclick="wishTap(\'' + ds + '\')">' +
       mdStr(ds) + (label ? '<b>' + label + '</b>' : hol ? '<i>雙倍</i>' : '') + '</div>';
@@ -1684,10 +1686,10 @@ function wishSwapCard() {
   let h = '<div class="card"><div style="font-weight:600">國定假日調移</div>' +
     '<div style="font-size:12px;color:#999;margin:4px 0 8px">沒有申請的話，國定假日照休。想在國定假日上班、改天休的，請選要換到哪一天（同一個 28 天週期內）。</div>';
   hols.forEach(x => {
-    h += '<div style="display:flex;align-items:center;gap:8px;margin:6px 0;font-size:14px"><div style="flex:1">' + mdStr(x.date) + '（' + WDOW[dowOf(x.date)] + '）' + esc(x.name) + '</div>' +
+    h += '<div style="display:flex;align-items:center;gap:8px;margin:6px 0;font-size:14px"><div style="flex:1">' + mdStr(x.date) + '（' + WDOW[wdNum(x.date)] + '）' + esc(x.name) + '</div>' +
       '<select onchange="wishSwapSet(\'' + x.date + '\', this.value)"' + (p.open ? '' : ' disabled') + ' style="padding:6px;border-radius:8px;border:1px solid var(--border)">' +
       '<option value="">照休，不調移</option>' +
-      opts.map(ds => '<option value="' + ds + '"' + (wishSwap[x.date] === ds ? ' selected' : '') + '>換到 ' + mdStr(ds) + '（' + WDOW[dowOf(ds)] + '）休</option>').join('') +
+      opts.map(ds => '<option value="' + ds + '"' + (wishSwap[x.date] === ds ? ' selected' : '') + '>換到 ' + mdStr(ds) + '（' + WDOW[wdNum(ds)] + '）休</option>').join('') +
       '</select></div>';
   });
   return h + '</div>';
