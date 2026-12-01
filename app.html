@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：app.html　｜　放在 GitHub Pages：mountaintown-liff（畫面左下角的小字就是這裡的版本）
+ v2.25.0  2026-12-02 01:10  上班打卡提早開放限制（2027-01-01 起）：還沒到開放時間時打卡頁顯示「HH:MM 開放上班打卡」，時間到自動更新；太早按顯示後端訊息（判斷在 Supabase clock_punch／clock_open_time）
  v2.24.1  2026-12-02 01:20  加班補休改成每筆加班後 182 天內休（照國定假日補休方式）：顯示累積時數與每筆到期日、最早到期的先扣；選擇期限改為加班那個月月底（月底後才核准的，核准後 3 天內）
  v2.24.0  2026-12-02 00:50  加班與補休（2027 起）：首頁提示卡＋「加班」頁（每筆加班的審核狀態，按「補休」或「加班費」、補休期限、發在哪個月薪資）；請假新增假別「加班補休」（有可用補休才出現），我的假期顯示加班補休剩多少、到哪天要休完；資料由 Supabase 雲端小程式 staff（otMy／otChoose）提供
  v2.23.0  2026-12-01 19:50  班表改顯示上下班時間（不再顯示 A／B／🍰 代號）：「班表與出勤」每天顯示時間＋崗位、國定假日標名稱；打卡頁今日班表、「全員班表」格子顯示上下班時間＋崗位符號、休假顯示假別文字（淺灰）、國定假日日期格上底色，資料改由 Supabase 雲端小程式 staff（allSchedule）提供；修正 v2.20.0 起「週幾」顯示成數字的問題
@@ -379,7 +380,7 @@ input[type="date"].input,input[type="time"].input{-webkit-appearance:none;appear
 </div>
 
 <div class="toast" id="toast"></div>
-<div style="position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) - 10px);left:30px;font-size:9px;color:#ccc;pointer-events:none;z-index:10000">v2.24.1</div>
+<div style="position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) - 10px);left:30px;font-size:9px;color:#ccc;pointer-events:none;z-index:10000">v2.25.0</div>
 
 <script>
 const LIFF_ID = '2011700774-SyRPvpY4';
@@ -777,9 +778,20 @@ async function loadClock() {
       ? recs.map(x => '<span class="badge ' + (x.type === 'in' ? 'ok' : 'blue') + '">' + (x.type === 'in' ? '上班 ' : '下班 ') + fmt(x.time) + '</span>').join('')
         + (r.state === 'in' ? '<span class="badge warn">上班中</span>' : '')
       : '<span class="badge gray">今日尚未打卡</span>';
+    showOpenAt(r.in_open_at);
     applyButtons(r.state);
     showUndo(r.undo);
   } catch (e) { st.innerHTML = '<span class="badge warn">' + esc(e.message || e) + '</span>'; }
+}
+
+// 2027 起上班卡在上班時間前 10 分鐘才開放（後端 clock_punch 會擋；這裡只顯示開放時間，時間到自動重新讀取）
+let openTimer = null;
+function showOpenAt(t) {
+  if (openTimer) { clearTimeout(openTimer); openTimer = null; }
+  const ms = t ? new Date(t).getTime() - Date.now() : 0;
+  if (!(ms > 0)) return;
+  document.getElementById('clockStatus').innerHTML += '<span class="badge gray">' + fmt(t) + ' 開放上班打卡</span>';
+  if (ms < 6 * 3600 * 1000) openTimer = setTimeout(() => { if (document.getElementById('sClock').classList.contains('active')) loadClock(); }, ms + 1000);
 }
 
 // 防誤按：剛打的卡 3 分鐘內可以自己取消（後端也會檢查；超過請用補打卡）
@@ -849,7 +861,7 @@ async function doClock(type) {
     const r = await clockCall(type === 'in' ? 'clockIn' : 'clockOut', {lat: pos.coords.latitude, lng: pos.coords.longitude});
     if (r.error) {
       setLoc('❌ ' + r.error + farText(r.error), 'err');
-      toast('❌ ' + r.error, r.code === 'TOO_SOON' ? 7000 : 4000);
+      toast('❌ ' + r.error, (r.code === 'TOO_SOON' || r.code === 'TOO_EARLY') ? 7000 : 4000);
     } else {
       setLoc('✅ ' + (type === 'in' ? '上班' : '下班') + '打卡成功｜' + r.location + '（' + r.distance + ' 公尺）', 'ok');
       toast(type === 'in' ? '✅ 上班打卡成功！' : '✅ 下班打卡成功！');
