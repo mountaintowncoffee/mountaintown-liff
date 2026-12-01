@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：app.html　｜　放在 GitHub Pages：mountaintown-liff（畫面左下角的小字就是這裡的版本）
+ v2.25.1  2026-12-02 02:15  兼職下班晚於班表：加班頁分開顯示「照原時薪」（延長的正常工時）與「加班」，只有加班的部分要選補休／加班費
  v2.25.0  2026-12-02 01:10  上班打卡提早開放限制（2027-01-01 起）：還沒到開放時間時打卡頁顯示「HH:MM 開放上班打卡」，時間到自動更新；太早按顯示後端訊息（判斷在 Supabase clock_punch／clock_open_time）
  v2.24.1  2026-12-02 01:20  加班補休改成每筆加班後 182 天內休（照國定假日補休方式）：顯示累積時數與每筆到期日、最早到期的先扣；選擇期限改為加班那個月月底（月底後才核准的，核准後 3 天內）
  v2.24.0  2026-12-02 00:50  加班與補休（2027 起）：首頁提示卡＋「加班」頁（每筆加班的審核狀態，按「補休」或「加班費」、補休期限、發在哪個月薪資）；請假新增假別「加班補休」（有可用補休才出現），我的假期顯示加班補休剩多少、到哪天要休完；資料由 Supabase 雲端小程式 staff（otMy／otChoose）提供
@@ -380,7 +381,7 @@ input[type="date"].input,input[type="time"].input{-webkit-appearance:none;appear
 </div>
 
 <div class="toast" id="toast"></div>
-<div style="position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) - 10px);left:30px;font-size:9px;color:#ccc;pointer-events:none;z-index:10000">v2.25.0</div>
+<div style="position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) - 10px);left:30px;font-size:9px;color:#ccc;pointer-events:none;z-index:10000">v2.25.1</div>
 
 <script>
 const LIFF_ID = '2011700774-SyRPvpY4';
@@ -1101,19 +1102,22 @@ function renderOvertime() {
   if (!r.rows.length) h += '<div style="font-size:13px;color:#999">目前沒有</div>';
   r.rows.forEach(x => {
     const kind = x.day_kind === '平日' ? '' : x.day_kind + '出勤 ';
-    const dur = x.status === '已核准' ? fmtSec(x.approved_seconds) : fmtSec(x.detected_seconds);
+    const ap = x.status === '已核准';
+    const nrm = ap ? x.approved_normal : x.detected_normal, ot = ap ? x.approved_ot : x.detected_ot;
+    const dur = fmtSec(ap ? x.approved_seconds : x.detected_seconds) + (nrm > 0 ? '（照原時薪 ' + fmtSec(nrm) + (ot > 0 ? '＋加班 ' + fmtSec(ot) : '') + '）' : '');
     const tag = x.status === '已核准' ? '<span class="badge ok">已核准</span>' : x.status === '不核准' ? '<span class="badge gray">不核准</span>' : '<span class="badge gray">待審核</span>';
     const st = x.status === '不核准' ? (x.review_note ? '說明：' + esc(x.review_note) : '')
+      : !x.needs_choice ? (ap ? '照原時薪，發在 ' + otMonthText(x.pay_month) : '核准後照原時薪計薪')
       : x.choice === '補休' ? (x.status === '已核准' ? '補休，可休到 ' + x.expires_on.replace(/-/g, '/') + '，沒休完的發在 ' + otMonthText(x.pay_month) : '補休（核准後才能休）')
       : x.choice === '加班費' ? '加班費' + (x.choice_by === '自動' ? '（沒有選）' : '') + (x.pay_month ? '，發在 ' + otMonthText(x.pay_month) : '')
       : x.can_choose ? '請在 ' + mdStr(x.deadline) + ' 前選補休或加班費，沒選就發加班費' : '';
     h += '<div class="hwrow"><div style="font-weight:600">' + mdStr(x.work_date) + '（' + dowOf(x.work_date) + '）' + kind + dur + ' ' + tag + '</div>' +
       '<div style="font-size:12px;color:#888;margin-top:2px">' + (x.sched_end ? '班表 ' + x.sched_start + '–' + x.sched_end + '・' : '') + '打卡 ' + (x.punch_in || '—') + '–' + (x.punch_out || '—') + '</div>' +
-      (st ? '<div style="font-size:13px;color:' + (x.choice || x.status === '不核准' ? '#555' : '#e65100') + ';margin-top:2px">' + st + '</div>' : '') +
-      (x.status !== '不核准' && x.can_choose ? '<div class="hwbtns">' + ['補休', '加班費'].map(k => '<button class="' + (x.choice === k ? 'on' : '') + '"' +
+      (st ? '<div style="font-size:13px;color:' + (x.choice || !x.needs_choice || x.status === '不核准' ? '#555' : '#e65100') + ';margin-top:2px">' + st + '</div>' : '') +
+      (x.can_choose ? '<div class="hwbtns">' + ['補休', '加班費'].map(k => '<button class="' + (x.choice === k ? 'on' : '') + '"' +
         ' onclick="overtimeChoose(\'' + x.ot_id + '\',\'' + k + '\')">' + k + '</button>').join('') + '</div>' : '') + '</div>';
   });
-  h += '</div><div style="font-size:12px;color:#999;line-height:1.6;padding:0 4px">補休：加班 1 小時換休 1 小時。加班費：照勞基法倍率發在加班那個月的薪資。補休每筆可以在加班後 182 天內休。</div>';
+  h += '</div><div style="font-size:12px;color:#999;line-height:1.6;padding:0 4px">兼職超過班表、但當天工作還沒超過 8 小時的時間，核准後照原時薪計薪，不用選。補休：加班 1 小時換休 1 小時。加班費：照勞基法倍率發在加班那個月的薪資。補休每筆可以在加班後 182 天內休。</div>';
   box.innerHTML = h;
 }
 let otBusy = false;
@@ -1126,7 +1130,7 @@ async function overtimeChoose(id, k) {
   try {
     const r = await staffCall('otChoose', {ot_id: id, choice: k});
     if (r.error) toast('❌ ' + r.error, 5000);
-    else { toast('已選「' + k + '」'); Object.assign(x, r.row); otData.comp = r.comp; otData.pending = otData.rows.filter(z => !z.choice && z.can_choose && z.status !== '不核准').length; paintOvertimeBanner(); renderOvertime(); }
+    else { toast('已選「' + k + '」'); Object.assign(x, r.row); otData.comp = r.comp; otData.pending = otData.rows.filter(z => !z.choice && z.can_choose).length; paintOvertimeBanner(); renderOvertime(); }
   } catch (e) { toast('❌ ' + (e.message || e), 4500); }
   otBusy = false;
 }
