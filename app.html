@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：app.html　｜　放在 GitHub Pages：mountaintown-liff（畫面左下角的小字就是這裡的版本）
+ v2.28.1  2026-12-02 16:55  電腦瀏覽器登入一直跳回 LINE 登入頁：從 LINE 登入頁回來仍未登入時，不再重複跳轉，改顯示原因（LINE 回傳的錯誤、網址是否帶回登入資料、瀏覽器資訊），以便找出根本原因
  v2.28.0  2026-12-02 17:30  薪資單明細：看薪資單改由 Supabase 雲端小程式 staff（payslipGet）讀取；請假、遲到、早退、加班、國定假日出勤等項目可以點開，看每天的日期、時數、金額與說明。確認無誤、提出異議仍走 Apps Script
  v2.27.0  2026-12-02 17:20  國定假日調移改到「國定假日」頁（首頁多一個「國定假日」按鈕，正職才有）：列出今年還沒到的國定假日與狀態，可隨時申請、修改、取消調移（對調日在國定假日之後、同一年內；班表已公告的要店長或負責人核准）；劃假頁拿掉調移選單
  v2.26.0  2026-12-02 16:40  打卡頁今日紀錄顯示打卡地點（黎明／工作室）；地點與班表不同時由後端 LINE 通知負責人（打卡照樣成功）
@@ -394,7 +395,7 @@ input[type="date"].input,input[type="time"].input{-webkit-appearance:none;appear
 </div>
 
 <div class="toast" id="toast"></div>
-<div style="position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) - 10px);left:30px;font-size:9px;color:#ccc;pointer-events:none;z-index:10000">v2.28.0</div>
+<div style="position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) - 10px);left:30px;font-size:9px;color:#ccc;pointer-events:none;z-index:10000">v2.28.1</div>
 
 <script>
 const LIFF_ID = '2011700774-SyRPvpY4';
@@ -705,6 +706,26 @@ function setStep(t) {
   const el = document.getElementById('loadStep');
   if (el) el.textContent = t + '（已等 ' + Math.round((Date.now() - loadT0) / 1000) + ' 秒）';
 }
+// 從 LINE 登入頁回來仍未登入：顯示原因（不含任何登入資料的內容），讓負責人截圖回報
+function showLoginFail(back, tries) {
+  let info = [];
+  try { info = ['在 LINE 裡開啟：' + (liff.isInClient() ? '是' : '否'), '系統：' + liff.getOS(), 'LIFF 版本：' + liff.getVersion()]; } catch (e) {}
+  const rows = [
+    'LINE 回傳錯誤：' + (back.error ? back.error + (back.errorDesc ? '（' + back.errorDesc + '）' : '') : '無'),
+    '網址有帶回登入資料（code）：' + (back.code ? '有' : '沒有'),
+    '網址有 state：' + (back.state ? '有' : '沒有') + '　liff.state：' + (back.liffState ? '有' : '沒有'),
+    '2 分鐘內已跳過登入頁：' + (tries ? '是' : '否'),
+    '目前網址：' + location.origin + location.pathname,
+    '瀏覽器：' + navigator.userAgent.slice(0, 160)
+  ].concat(info);
+  document.getElementById('sLoading').innerHTML =
+    '<div style="padding:24px;color:#333;font-size:14px;line-height:1.7">' +
+    '<div style="color:#c62828;font-weight:600;margin-bottom:8px">LINE 登入沒有成功，已停止重複跳轉</div>' +
+    '<div>請把這個畫面截圖給負責人或 Claude：</div>' +
+    '<div style="margin:12px 0;padding:12px;background:#f5f5f5;border-radius:8px;word-break:break-all">' + rows.map(esc).join('<br>') + '</div>' +
+    '<button class="btn btn-primary" onclick="try{sessionStorage.removeItem(\'mtLoginTry\')}catch(e){};liff.login()">再試一次登入</button></div>';
+}
+
 async function init() {
   buildTime24();
   loadTicker = setInterval(() => {
@@ -715,9 +736,20 @@ async function init() {
   try {
     if (API.indexOf('【') === 0) throw new Error('尚未設定 API 網址');
     setStep('1/3 連線 LINE');
+    const q0 = new URLSearchParams(location.search);          // liff.init 會清掉網址參數，先記下來（只記有沒有，不記內容）
+    const back = {code: q0.has('code'), state: q0.has('state'), liffState: q0.has('liff.state'), error: q0.get('error'), errorDesc: q0.get('error_description')};
     await Promise.race([liff.init({liffId: LIFF_ID}),
       new Promise((_, rej) => setTimeout(() => rej(new Error('連線 LINE 逾時')), 20000))]);
-    if (!liff.isLoggedIn()) { setStep('登入 LINE 中'); liff.login(); return; }
+    if (!liff.isLoggedIn()) {
+      // 防止無限循環：剛從 LINE 登入頁回來（或 2 分鐘內已經跳過一次）還是沒登入，就停下來顯示原因
+      let tries = null;
+      try { tries = JSON.parse(sessionStorage.getItem('mtLoginTry') || 'null'); } catch (e) {}
+      const recent = tries && Date.now() - tries.t < 120000;
+      if (back.code || back.error || recent) { showLoginFail(back, tries); return; }
+      try { sessionStorage.setItem('mtLoginTry', JSON.stringify({t: Date.now(), n: 1})); } catch (e) {}
+      setStep('登入 LINE 中'); liff.login(); return;
+    }
+    try { sessionStorage.removeItem('mtLoginTry'); } catch (e) {}
     setStep('2/3 取得員工資料');
     const r = await call('getMe');
     if (r.error) throw new Error(r.error);
