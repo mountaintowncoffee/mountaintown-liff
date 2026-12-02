@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：app.html　｜　放在 GitHub Pages：mountaintown-liff（畫面左下角的小字就是這裡的版本）
+ v2.28.5  2026-12-02 18:10  登入失敗診斷：顯示 LIFF 設定的網址（endpointUrl）、LINE 帶回的 liffRedirectUri，以及初始化時 LIFF 的警告訊息
  v2.28.4  2026-12-02 18:00  登入失敗診斷：顯示登入暫存裡有哪些欄位（只列欄位名稱）與 LIFF 環境資訊
  v2.28.3  2026-12-02 17:45  登入失敗診斷：記錄 LINE 換取登入憑證的請求有沒有送出與結果（狀態碼、錯誤代碼），以及登入期限 cookie、accessToken 是否存在
  v2.28.2  2026-12-02 17:30  登入失敗畫面多顯示：瀏覽器有沒有保存 LINE 登入暫存資料、網址有沒有 liffClientId／liffRedirectUri（只顯示有或沒有）
@@ -398,7 +399,7 @@ input[type="date"].input,input[type="time"].input{-webkit-appearance:none;appear
 </div>
 
 <div class="toast" id="toast"></div>
-<div style="position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) - 10px);left:30px;font-size:9px;color:#ccc;pointer-events:none;z-index:10000">v2.28.4</div>
+<div style="position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) - 10px);left:30px;font-size:9px;color:#ccc;pointer-events:none;z-index:10000">v2.28.5</div>
 
 <script>
 const LIFF_ID = '2011700774-SyRPvpY4';
@@ -737,6 +738,10 @@ function storeKeys() {
   });
   return out.join('、') || '無';
 }
+function ctxEndpoint() {
+  try { const v = JSON.parse(localStorage.getItem('LIFF_STORE:' + LIFF_ID + ':context') || 'null'); return v && v.endpointUrl ? v.endpointUrl : '（無）'; }
+  catch (e) { return '無法讀取'; }
+}
 function tmpFields() {
   try {
     const v = JSON.parse(localStorage.getItem('LIFF_STORE:' + LIFF_ID + ':loginTmp') || 'null');
@@ -760,6 +765,9 @@ function showLoginFail(back, tries) {
     '登入暫存（loginTmp）：localStorage ' + storeHas(localStorage, 'loginTmp') + '／sessionStorage ' + storeHas(sessionStorage, 'loginTmp'),
     'LIFF 保存的項目：' + storeKeys(),
     '登入暫存的欄位：' + tmpFields(),
+    'LIFF 設定的網址：' + ctxEndpoint(),
+    'LINE 帶回的 liffRedirectUri：' + (back.redirectUriValue || '（無）'),
+    'LIFF 訊息：' + ((window.__mtLiffWarn || []).join(' ｜ ') || '無'),
     'fetch 已攔截：' + (window.__mtFetchWatched ? '是' : '否') + '　原生 fetch：' + (/native code/.test(String(window.fetch)) ? '是' : '否（已包裝）'),
     '目前網址：' + location.origin + location.pathname,
     '瀏覽器：' + navigator.userAgent.slice(0, 160)
@@ -785,6 +793,10 @@ async function init() {
     const q0 = new URLSearchParams(location.search);          // liff.init 會清掉網址參數，先記下來（只記有沒有，不記內容）
     const back = {code: q0.has('code'), state: q0.has('state'), clientId: q0.has('liffClientId'), redirectUri: q0.has('liffRedirectUri'), liffState: q0.has('liff.state'), error: q0.get('error'), errorDesc: q0.get('error_description')};
     watchTokenFetch();
+    const liffWarn = [];
+    ['warn', 'error', 'info', 'debug', 'log'].forEach(k => { const o = console[k]; console[k] = function () { try { const t = Array.from(arguments).map(String).join(' '); if (/liff|LIFF|endpoint|token|login/i.test(t)) liffWarn.push(k + ': ' + t.slice(0, 200)); } catch (e) {} return o.apply(console, arguments); }; });
+    window.__mtLiffWarn = liffWarn;
+    back.redirectUriValue = q0.get('liffRedirectUri') || '';
     await Promise.race([liff.init({liffId: LIFF_ID}),
       new Promise((_, rej) => setTimeout(() => rej(new Error('連線 LINE 逾時')), 20000))]);
     if (!liff.isLoggedIn()) {
