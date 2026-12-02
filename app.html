@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：app.html　｜　放在 GitHub Pages：mountaintown-liff（畫面左下角的小字就是這裡的版本）
+ v2.26.0  2026-12-02 16:40  打卡頁今日紀錄顯示打卡地點（黎明／工作室）；地點與班表不同時由後端 LINE 通知負責人（打卡照樣成功）
  v2.25.1  2026-12-02 02:15  兼職下班晚於班表：加班頁分開顯示「照原時薪」（延長的正常工時）與「加班」，只有加班的部分要選補休／加班費
  v2.25.0  2026-12-02 01:10  上班打卡提早開放限制（2027-01-01 起）：還沒到開放時間時打卡頁顯示「HH:MM 開放上班打卡」，時間到自動更新；太早按顯示後端訊息（判斷在 Supabase clock_punch／clock_open_time）
  v2.24.1  2026-12-02 01:20  加班補休改成每筆加班後 182 天內休（照國定假日補休方式）：顯示累積時數與每筆到期日、最早到期的先扣；選擇期限改為加班那個月月底（月底後才核准的，核准後 3 天內）
@@ -381,7 +382,7 @@ input[type="date"].input,input[type="time"].input{-webkit-appearance:none;appear
 </div>
 
 <div class="toast" id="toast"></div>
-<div style="position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) - 10px);left:30px;font-size:9px;color:#ccc;pointer-events:none;z-index:10000">v2.25.1</div>
+<div style="position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) - 10px);left:30px;font-size:9px;color:#ccc;pointer-events:none;z-index:10000">v2.26.0</div>
 
 <script>
 const LIFF_ID = '2011700774-SyRPvpY4';
@@ -776,7 +777,7 @@ async function loadClock() {
     }
     const recs = r.records || [];
     st.innerHTML = recs.length
-      ? recs.map(x => '<span class="badge ' + (x.type === 'in' ? 'ok' : 'blue') + '">' + (x.type === 'in' ? '上班 ' : '下班 ') + fmt(x.time) + '</span>').join('')
+      ? recs.map(x => '<span class="badge ' + (x.type === 'in' ? 'ok' : 'blue') + '">' + (x.type === 'in' ? '上班 ' : '下班 ') + fmt(x.time) + (x.location ? ' · ' + esc(x.location) : '') + '</span>').join('')
         + (r.state === 'in' ? '<span class="badge warn">上班中</span>' : '')
       : '<span class="badge gray">今日尚未打卡</span>';
     showOpenAt(r.in_open_at);
