@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：app.html　｜　放在 GitHub Pages：mountaintown-liff（畫面左下角的小字就是這裡的版本）
+ v2.28.4  2026-12-02 18:00  登入失敗診斷：顯示登入暫存裡有哪些欄位（只列欄位名稱）與 LIFF 環境資訊
  v2.28.3  2026-12-02 17:45  登入失敗診斷：記錄 LINE 換取登入憑證的請求有沒有送出與結果（狀態碼、錯誤代碼），以及登入期限 cookie、accessToken 是否存在
  v2.28.2  2026-12-02 17:30  登入失敗畫面多顯示：瀏覽器有沒有保存 LINE 登入暫存資料、網址有沒有 liffClientId／liffRedirectUri（只顯示有或沒有）
  v2.28.1  2026-12-02 16:55  電腦瀏覽器登入一直跳回 LINE 登入頁：從 LINE 登入頁回來仍未登入時，不再重複跳轉，改顯示原因（LINE 回傳的錯誤、網址是否帶回登入資料、瀏覽器資訊），以便找出根本原因
@@ -397,7 +398,7 @@ input[type="date"].input,input[type="time"].input{-webkit-appearance:none;appear
 </div>
 
 <div class="toast" id="toast"></div>
-<div style="position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) - 10px);left:30px;font-size:9px;color:#ccc;pointer-events:none;z-index:10000">v2.28.3</div>
+<div style="position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) - 10px);left:30px;font-size:9px;color:#ccc;pointer-events:none;z-index:10000">v2.28.4</div>
 
 <script>
 const LIFF_ID = '2011700774-SyRPvpY4';
@@ -736,6 +737,13 @@ function storeKeys() {
   });
   return out.join('、') || '無';
 }
+function tmpFields() {
+  try {
+    const v = JSON.parse(localStorage.getItem('LIFF_STORE:' + LIFF_ID + ':loginTmp') || 'null');
+    if (!v || typeof v !== 'object') return String(v);
+    return Object.keys(v).map(k => k + '（' + (v[k] ? '有值' : '空') + '）').join('、') || '沒有欄位';
+  } catch (e) { return '無法讀取'; }
+}
 // 從 LINE 登入頁回來仍未登入：顯示原因（不含任何登入資料的內容），讓負責人截圖回報
 function showLoginFail(back, tries) {
   let info = [];
@@ -751,6 +759,8 @@ function showLoginFail(back, tries) {
     'accessToken：localStorage ' + storeHas(localStorage, 'accessToken'),
     '登入暫存（loginTmp）：localStorage ' + storeHas(localStorage, 'loginTmp') + '／sessionStorage ' + storeHas(sessionStorage, 'loginTmp'),
     'LIFF 保存的項目：' + storeKeys(),
+    '登入暫存的欄位：' + tmpFields(),
+    'fetch 已攔截：' + (window.__mtFetchWatched ? '是' : '否') + '　原生 fetch：' + (/native code/.test(String(window.fetch)) ? '是' : '否（已包裝）'),
     '目前網址：' + location.origin + location.pathname,
     '瀏覽器：' + navigator.userAgent.slice(0, 160)
   ].concat(info);
