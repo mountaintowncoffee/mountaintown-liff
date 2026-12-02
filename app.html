@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：app.html　｜　放在 GitHub Pages：mountaintown-liff（畫面左下角的小字就是這裡的版本）
+ v2.27.0  2026-12-02 17:20  國定假日調移改到「國定假日」頁（首頁多一個「國定假日」按鈕，正職才有）：列出今年還沒到的國定假日與狀態，可隨時申請、修改、取消調移（對調日在國定假日之後、同一年內；班表已公告的要店長或負責人核准）；劃假頁拿掉調移選單
  v2.26.0  2026-12-02 16:40  打卡頁今日紀錄顯示打卡地點（黎明／工作室）；地點與班表不同時由後端 LINE 通知負責人（打卡照樣成功）
  v2.25.1  2026-12-02 02:15  兼職下班晚於班表：加班頁分開顯示「照原時薪」（延長的正常工時）與「加班」，只有加班的部分要選補休／加班費
  v2.25.0  2026-12-02 01:10  上班打卡提早開放限制（2027-01-01 起）：還沒到開放時間時打卡頁顯示「HH:MM 開放上班打卡」，時間到自動更新；太早按顯示後端訊息（判斷在 Supabase clock_punch／clock_open_time）
@@ -100,6 +101,7 @@ input[type="date"].input,input[type="time"].input{-webkit-appearance:none;appear
 .hwcard{background:#fff7ee;border:1px solid #f0c99a;border-radius:12px;padding:12px 14px;margin-bottom:12px;cursor:pointer;font-size:14px;line-height:1.6}
 .hwrow{border-top:1px solid var(--border);padding:12px 0}.hwrow:first-child{border-top:0}
 .hwbtns{display:flex;gap:8px;margin-top:8px}.hwbtns button{flex:1;padding:10px 0;border-radius:8px;border:1px solid var(--border);background:#fff;font-size:15px}
+.btn-mini{padding:8px 12px;border-radius:8px;border:1px solid var(--border);background:#fff;font-size:14px}
 .hwbtns button.on{background:var(--green);border-color:var(--green);color:#fff}.hwbtns button:disabled{opacity:.55}
 .wcal .wd.hol{box-shadow:inset 0 0 0 2px #e09a3e}.wcal .wd i{font-size:10px;font-style:normal;color:#b5651d;margin-top:1px}
 .wchips{display:flex;gap:6px;margin-top:8px}
@@ -199,6 +201,7 @@ input[type="date"].input,input[type="time"].input{-webkit-appearance:none;appear
       <div class="menu-item" onclick="openAllSchedule()"><div class="menu-icon">🗓️</div><div class="menu-name">全員班表</div><div class="menu-sub">查看所有人排班</div></div>
       <div class="menu-item" onclick="openLeave()"><div class="menu-icon">📝</div><div class="menu-name">申請假期</div><div class="menu-sub">特休/事假/病假</div></div>
       <div class="menu-item" onclick="openMakeup()"><div class="menu-icon">🔫</div><div class="menu-name">補打卡</div><div class="menu-sub">忘記打卡補申請</div></div>
+      <div class="menu-item" id="menuHoliday" style="display:none" onclick="openHoliday()"><div class="menu-icon">🎌</div><div class="menu-name">國定假日</div><div class="menu-sub">調移、補休／領薪</div></div>
       <div class="menu-item" onclick="openWish()"><div class="menu-icon">🗓️</div><div class="menu-name">劃假</div><div class="menu-sub">下兩週例假、可上班日</div></div>
       <div class="menu-item soon" onclick="soon()"><div class="menu-icon">🎯</div><div class="menu-name">獎金進度</div><div class="menu-sub">即將開放</div></div>
       <div class="menu-item" onclick="openProfile()"><div class="menu-icon">💰</div><div class="menu-name">薪資休假</div><div class="menu-sub">薪資單、休假統計</div></div>
@@ -342,7 +345,7 @@ input[type="date"].input,input[type="time"].input{-webkit-appearance:none;appear
 
 <!-- 國定假日出勤：補休／領薪 -->
 <div class="screen" id="sHoliday">
-  <div class="header"><div class="header-wrap"><button class="back" onclick="show('sMenu')">‹</button><div class="header-title">國定假日出勤</div></div></div>
+  <div class="header"><div class="header-wrap"><button class="back" onclick="show('sMenu')">‹</button><div class="header-title">國定假日</div></div></div>
   <div class="content" id="hwBody"></div>
 </div>
 
@@ -1027,9 +1030,59 @@ async function openHoliday() {
     hwData = r; paintHolidayBanner(); renderHoliday();
   } catch (e) { box.innerHTML = '<div class="card" style="color:#c62828">' + esc(e.message || e) + '</div>'; }
 }
+// 今年的國定假日：狀態與調移（資料庫 swap_my／swap_request／swap_cancel）
+let hsOpenDay = null, hsBusy = false;
+function holidayListCard() {
+  const list = (hwData.holidays || []);
+  if (!list.length) return '';
+  let h = '<div class="card"><div style="font-weight:600;margin-bottom:2px">今年的國定假日</div>' +
+    '<div style="font-size:12px;color:#999;margin-bottom:4px">想在國定假日上班、改天休，可以申請「調移」：選國定假日之後、同一年內原本要上班的一天。國定假日當天變成一般上班日，換過去的那天放假。</div>';
+  list.forEach(x => {
+    let st = '照休', col = '#555', btns = '';
+    if (x.pending) { st = '調移申請中：換到 ' + mdStr(x.pending.swap_date) + '（班表已公告，等店長或負責人核准）'; col = '#e65100'; }
+    else if (x.swap) { st = '已調移：換到 ' + mdStr(x.swap.swap_date) + '（' + dowOf(x.swap.swap_date) + '）休' + (x.swap.status === '申請中' ? '，班表公告時生效' : ''); col = '#2e7d32'; }
+    else if (x.work) { st = '排了班，請在下方選「補休」或「領薪」'; col = '#e65100'; }
+    else if (x.scheduled) st = '排了班';
+    if (x.can_swap) {
+      if (x.pending) btns = '<button onclick="hsCancel(\'' + x.holiday_date + '\')">撤回申請</button>';
+      else if (x.swap) btns = '<button onclick="hsOpen(\'' + x.holiday_date + '\')">修改調移日</button><button onclick="hsCancel(\'' + x.holiday_date + '\')">取消調移</button>';
+      else btns = '<button onclick="hsOpen(\'' + x.holiday_date + '\')">申請調移</button>';
+    }
+    h += '<div class="hwrow"><div style="font-weight:600">' + mdStr(x.holiday_date) + '（' + dowOf(x.holiday_date) + '）' + esc(x.name) + '</div>' +
+      '<div style="font-size:13px;color:' + col + ';margin-top:2px">' + st + '</div>' +
+      (x.rejected && !x.pending ? '<div style="font-size:12px;color:#c62828;margin-top:2px">上次申請換到 ' + mdStr(x.rejected.swap_date) + ' 沒有同意' + (x.rejected.note ? '：' + esc(x.rejected.note) : '') + '</div>' : '') +
+      (hsOpenDay === x.holiday_date
+        ? '<div style="display:flex;gap:8px;align-items:center;margin-top:8px"><span style="font-size:13px">換到</span><input type="date" id="hsDate" min="' + addDays(x.holiday_date, 1) +
+          '" max="' + x.holiday_date.slice(0, 4) + '-12-31" value="' + (x.swap ? x.swap.swap_date : '') + '" style="flex:1;padding:8px;border:1px solid var(--border);border-radius:8px">' +
+          '<button class="btn-mini" onclick="hsSubmit(\'' + x.holiday_date + '\')">送出</button><button class="btn-mini" onclick="hsOpenDay=null;renderHoliday()">取消</button></div>'
+        : (btns ? '<div class="hwbtns">' + btns + '</div>' : '')) + '</div>';
+  });
+  return h + '</div>';
+}
+function hsOpen(hd) { hsOpenDay = hd; renderHoliday(); }
+async function hsSubmit(hd) {
+  const v = (document.getElementById('hsDate') || {}).value;
+  if (!v) return toast('請選要換到哪一天');
+  if (hsBusy) return; hsBusy = true;
+  try {
+    const r = await staffCall('swapRequest', {holiday_date: hd, swap_date: v});
+    if (r.error) toast('❌ ' + r.error, 5000);
+    else { toast(r.needs_review ? '已送出，等店長或負責人核准' : '已調移到 ' + mdStr(v)); hsOpenDay = null; await openHoliday(); }
+  } catch (e) { toast('❌ ' + (e.message || e), 4500); }
+  hsBusy = false;
+}
+async function hsCancel(hd) {
+  if (!confirm(mdStr(hd) + ' 的調移要取消嗎？取消後國定假日照常放假。')) return;
+  if (hsBusy) return; hsBusy = true;
+  try {
+    const r = await staffCall('swapCancel', {holiday_date: hd});
+    if (r.error) toast('❌ ' + r.error, 5000); else { toast(r.text || '已取消'); await openHoliday(); }
+  } catch (e) { toast('❌ ' + (e.message || e), 4500); }
+  hsBusy = false;
+}
 function renderHoliday() {
   const r = hwData, box = document.getElementById('hwBody');
-  let h = '<div class="card"><div style="font-weight:600">國定假日補休剩 ' + r.comp.length + ' 天</div>' +
+  let h = holidayListCard() + '<div class="card"><div style="font-weight:600">國定假日補休剩 ' + r.comp.length + ' 天</div>' +
     (r.comp.length ? r.comp.map(c => '<div style="font-size:13px;color:#555;margin-top:4px">' + mdStr(c.holiday_date) + ' ' + esc(c.name) +
       '・可休到 ' + c.expires_on.replace(/-/g, '/') + (c.worked ? '' : '（出勤後才成立）') + '</div>').join('') : '') +
     '<div style="font-size:12px;color:#999;margin-top:6px">要休的時候，在「劃假」選假別「國定假日」。到期沒休會改成加發一日工資，到期前 90、60、30 天會提醒你。</div></div>';
@@ -1141,6 +1194,7 @@ function applyRole(emp) {
   const isOwner = emp && emp.role === '負責人';
   document.getElementById('menuReview').style.display = isOwner ? '' : 'none';
   document.getElementById('menuAnomaly').style.display = isOwner ? '' : 'none';
+  document.getElementById('menuHoliday').style.display = emp && emp.role !== '負責人' && emp.employment_type === '正職' ? '' : 'none';
   window.myRole = emp ? emp.role : null;
   window.myEmploymentType = emp ? emp.employment_type : null;
   window.myLaborType = emp ? (emp.role === '負責人' ? '負責人' : emp.employment_type) : null;   // 勞動規則用（和後端 labor_type 相同）：負責人不適用勞基法
@@ -1770,7 +1824,7 @@ function renderWish() {
       '<div style="font-size:12px;color:#999;margin-top:6px">有點「可」的人，只會排在「可」的日子；只點「不能上班」的人，除了這幾天都可能排班。再點一次同一天可以取消。</div>';
   }
   h += '<div style="font-size:12px;color:#BE5A34;margin-top:4px">橘框＝國定假日（上班領雙倍薪）</div></div>';
-  if (full) h += wishSwapCard();
+  if (full) h += '<div class="card" style="font-size:13px;color:#555">想在國定假日上班、改天休（調移），請到首頁「國定假日」申請。</div>';
   h += '<button class="btn btn-primary" id="wishBtn" onclick="saveWish()"' + (p.open ? '' : ' disabled') + '>送出 ' + mdStr(p.start) + '–' + mdStr(p.end) + (p.submitted_at ? '（更新）' : '') + '</button>';
   if (r.periods.length > 1) h += '<div style="font-size:12px;color:#999;text-align:center;margin-top:6px">兩段要分別按送出</div>';
   box.innerHTML = h;
@@ -1805,7 +1859,7 @@ async function saveWish() {
   btn.disabled = true; btn.textContent = '送出中...';
   try {
     const wishes = Object.keys(wishMap).sort().map(d => ({ work_date: d, wish_type: wishMap[d] }));
-    const swaps = r.employment_type === '正職' ? Object.keys(wishSwap).sort().map(d => ({ holiday_date: d, swap_date: wishSwap[d] })) : [];
+    const swaps = [];   // 調移改在「國定假日」頁申請
     const p = wishP();
     const res = await staffCall('wishSave', { period_id: p.period_id, wishes, swaps });
     if (res.error) { toast(res.error, 4000); btn.disabled = false; btn.textContent = '送出'; return; }
