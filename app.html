@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：app.html　｜　放在 GitHub Pages：mountaintown-liff（畫面左下角的小字就是這裡的版本）
+ v2.28.0  2026-12-02 17:30  薪資單明細：看薪資單改由 Supabase 雲端小程式 staff（payslipGet）讀取；請假、遲到、早退、加班、國定假日出勤等項目可以點開，看每天的日期、時數、金額與說明。確認無誤、提出異議仍走 Apps Script
  v2.27.0  2026-12-02 17:20  國定假日調移改到「國定假日」頁（首頁多一個「國定假日」按鈕，正職才有）：列出今年還沒到的國定假日與狀態，可隨時申請、修改、取消調移（對調日在國定假日之後、同一年內；班表已公告的要店長或負責人核准）；劃假頁拿掉調移選單
  v2.26.0  2026-12-02 16:40  打卡頁今日紀錄顯示打卡地點（黎明／工作室）；地點與班表不同時由後端 LINE 通知負責人（打卡照樣成功）
  v2.25.1  2026-12-02 02:15  兼職下班晚於班表：加班頁分開顯示「照原時薪」（延長的正常工時）與「加班」，只有加班的部分要選補休／加班費
@@ -153,6 +154,14 @@ input[type="date"].input,input[type="time"].input{-webkit-appearance:none;appear
 .ps-row:last-child{border-bottom:none}
 .ps-row .r{white-space:nowrap;font-variant-numeric:tabular-nums}
 .ps-sub{font-size:12px;color:var(--sub);margin-top:2px}
+.ps-row.has-days{cursor:pointer}
+.ps-row.has-days .ps-cat::after{content:' ▾';color:var(--sub);font-size:11px}
+.ps-row.has-days.open .ps-cat::after{content:' ▴'}
+.ps-days{display:none;margin:-4px 0 6px;padding:6px 10px;background:#faf7f5;border-radius:8px;font-size:13px}
+.ps-days.open{display:block}
+.ps-day{display:flex;justify-content:space-between;gap:8px;padding:4px 0;border-bottom:1px dashed var(--border)}
+.ps-day:last-child{border-bottom:none}
+.ps-day .n{font-size:12px;color:var(--sub)}
 .ps-minus{color:#c62828}
 .ps-chk{display:flex;gap:10px;align-items:flex-start;padding:9px 0;border-bottom:1px solid var(--border);font-size:14px}
 .ps-chk input{width:18px;height:18px;margin-top:1px;accent-color:var(--green)}
@@ -385,7 +394,7 @@ input[type="date"].input,input[type="time"].input{-webkit-appearance:none;appear
 </div>
 
 <div class="toast" id="toast"></div>
-<div style="position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) - 10px);left:30px;font-size:9px;color:#ccc;pointer-events:none;z-index:10000">v2.26.0</div>
+<div style="position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) - 10px);left:30px;font-size:9px;color:#ccc;pointer-events:none;z-index:10000">v2.28.0</div>
 
 <script>
 const LIFF_ID = '2011700774-SyRPvpY4';
@@ -602,7 +611,7 @@ async function openPayslip(id) {
   const body = document.getElementById('psBody');
   body.innerHTML = '<div class="card" style="color:#999">載入中…</div>';
   try {
-    const r = await payCall('my_payslip', {payslip_id: id});
+    const r = await staffCall('payslipGet', {payslip_id: id});   // 讀取改走 Supabase（每天明細）；確認、異議仍走 Apps Script
     if (r.error) throw new Error(r.error);
     paySlip = r.slip; payView = r.view;
     renderPayslip();
@@ -620,9 +629,17 @@ function renderPayslip() {
     return;
   }
   const dl = s.confirm_deadline ? mdText(s.confirm_deadline) : '';
-  const rows = (list, minus) => list.map(x =>
-    '<div class="ps-row"><div>' + esc(x.category) + (x.sub ? '<div class="ps-sub">' + esc(x.sub) + '</div>' : '') + '</div>' +
-    '<div class="r' + (minus ? ' ps-minus' : '') + '">' + (minus ? '−' : '') + money(x.amount) + '</div></div>').join('');
+  const dayAmt = (d, minus, hoursOnly) => hoursOnly ? '不支薪' : (minus && d.amount ? '−' : '') + money(d.amount);
+  const rows = (list, minus) => list.map(x => {
+    const days = x.days && x.days.length ? x.days : null;
+    return '<div class="ps-row' + (days ? ' has-days' : '') + '"' + (days ? ' onclick="this.classList.toggle(\'open\');this.nextElementSibling.classList.toggle(\'open\')"' : '') + '>' +
+      '<div><span class="ps-cat">' + esc(x.category) + '</span>' + (x.sub ? '<div class="ps-sub">' + esc(x.sub) + '</div>' : '') + '</div>' +
+      '<div class="r' + (minus ? ' ps-minus' : '') + '">' + (x.hours_only ? '' : (minus ? '−' : '') + money(x.amount)) + '</div></div>' +
+      (days ? '<div class="ps-days">' + days.map(d =>
+        '<div class="ps-day"><div>' + esc(d.date.replace('-', '/')) + '　' + (d.minutes ? fmtSec(d.minutes * 60) : '') +
+        (d.note ? '<div class="n">' + esc(d.note) + '</div>' : '') + '</div>' +
+        '<div class="r' + (minus && !x.hours_only ? ' ps-minus' : '') + '">' + dayAmt(d, minus, x.hours_only) + '</div></div>').join('') + '</div>' : '');
+  }).join('');
   let html =
     '<div class="card"><div style="display:flex;justify-content:space-between;align-items:center"><b>' + esc(monthText(s.month)) + '</b>' +
     '<span class="badge ' + st[1] + '">' + esc(st[0]) + '</span></div>' +
@@ -632,7 +649,7 @@ function renderPayslip() {
     '<div class="ps-tot"><span>應發 ' + money(s.gross) + '</span><span>扣除 ' + money(s.deduction) + '</span></div></div>' +
     '<div class="card"><div class="ps-h"><span>應發項目</span><span>' + money(s.gross) + '</span></div>' + rows(v.earning, false) + '</div>' +
     '<div class="card"><div class="ps-h"><span>扣除項目</span><span class="ps-minus">−' + money(s.deduction) + '</span></div>' + rows(v.deduction, true) + '</div>' +
-    '<div class="hint" style="margin:0 4px 12px">遲到、加班的每日時間，可到「班表與出勤」查看。</div>';
+    '<div class="hint" style="margin:0 4px 12px">有 ▾ 的項目可以點開，看每天的時數與金額。</div>';
   if ((s.status === 'published' || s.status === 'confirmed') && window.myRole !== '負責人') {
     html += '<div class="btn-row">' +
       (s.status === 'published' ? '<button class="btn btn-primary" id="btnPsOk" onclick="confirmPayslip()">確認無誤</button>' : '') +
