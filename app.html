@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：app.html　｜　放在 GitHub Pages：mountaintown-liff（畫面左下角的小字就是這裡的版本）
+ v2.31.0  2026-12-03 23:58  搬移第 2、3 批：補打卡申請、我的補打卡、待審核補卡、核准／拒絕、作廢補卡、作廢打卡、已審核清單改走 Supabase staff（同一個開關 VIEW_FN，目前 'owner'）
  v2.30.0  2026-12-03 22:55  搬移第 1 批：個人資料、綁定、員工名單、班表與出勤改走 Supabase staff（開關 VIEW_FN，先 'owner'：只有負責人走新系統）；班表與出勤多顯示排班工時；負責人多一顆「全員本月工時」
  v2.29.1  2026-12-03 15:45  我的假期「今年統計」：兼職多一行「病假（含待審核）／上限」（上限照平均每週工時比例：每週工時 ÷ 40 × 30 天，由 Supabase leave_stats 算；正職不顯示）
  v2.29.0  2026-12-03 14:45  打卡地點與班表不同時先跳確認視窗（確定才打卡並通知負責人，取消不記錄）；全員班表今天那一列加淡黃底、日期格加框，打開本月時自動捲到今天
@@ -406,7 +407,7 @@ input[type="date"].input,input[type="time"].input{-webkit-appearance:none;appear
 </div>
 
 <div class="toast" id="toast"></div>
-<div style="position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) - 10px);left:30px;font-size:9px;color:#ccc;pointer-events:none;z-index:10000">v2.30.0</div>
+<div style="position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) - 10px);left:30px;font-size:9px;color:#ccc;pointer-events:none;z-index:10000">v2.31.0</div>
 
 <script>
 const LIFF_ID = '2011700774-SyRPvpY4';
@@ -472,7 +473,7 @@ const staffCall = (action, data) => apiPost(STAFF_API, action, data);   // 員�
 const clockCall = (action, data) => apiPost(USE_CLOCK_FN ? CLOCK_API : API, action, data);   // 打卡頁（讀取狀態、打卡、取消）
 // 請假改由 Supabase 雲端小程式 staff 處理（分兩階段上線）：'off'＝全部走 Apps Script；'owner'＝只有負責人走新系統；'all'＝所有人走新系統
 const LEAVE_FN = 'all';
-// 搬移第 1 批（個人資料、綁定、員工名單、班表與出勤）：'off'＝Apps Script；'owner'＝只有負責人走 Supabase；'all'＝全部走 Supabase
+// 搬移第 1～3 批（個人資料、綁定、員工名單、班表與出勤、補打卡、審核、作廢）：'off'＝Apps Script；'owner'＝只有負責人走 Supabase；'all'＝全部走 Supabase
 const VIEW_FN = 'owner';
 const viewNew = () => VIEW_FN === 'all' || (VIEW_FN === 'owner' && window.myRole === '負責人');
 const viewCall = (action, data) => viewNew() ? staffCall(action, data) : call(action, data);
@@ -1179,7 +1180,7 @@ async function voidPunchBtn(id, label) {
   if (reason === null) return;
   reviewing = true;
   try {
-    const r = await call('voidPunch', {recordId: id, reason});
+    const r = await viewCall('voidPunch', {recordId: id, reason});
     if (r.error) toast('❌ ' + r.error, 5000); else toast('已作廢，已通知員工');
   } catch (e) { toast('❌ ' + (e.message || e), 4500); }
   reviewing = false;
@@ -1415,7 +1416,7 @@ async function submitMakeup() {
   const btn = document.getElementById('btnMk');
   btn.disabled = true; btn.textContent = '送出中...';
   try {
-    const r = await call('submitMakeup', {date, inTime: inT, outTime: outT, reason});
+    const r = await viewCall('submitMakeup', {date, inTime: inT, outTime: outT, reason});
     if (r.error) toast('❌ ' + r.error, 4500);
     else {
       toast('✅ 已送出，等待負責人審核');
@@ -1431,7 +1432,7 @@ async function loadMyMakeups() {
   const box = document.getElementById('mkList');
   box.innerHTML = '<div style="font-size:13px;color:#666;margin-bottom:6px">我的申請</div><div style="color:#999;font-size:13px">載入中...</div>';
   try {
-    const r = await call('myMakeups');
+    const r = await viewCall('myMakeups');
     if (r.error) { box.textContent = r.error; return; }
     const rows = (r.items || []).map(x =>
       '<div class="list-item"><div><div style="font-size:13px;font-weight:500">' + esc(x.work_date.slice(5)) +
@@ -1469,7 +1470,7 @@ async function renderReviewed() {
   const box = document.getElementById('reviewList');
   box.innerHTML = '<div class="card" style="text-align:center"><div class="spinner" style="margin:8px auto"></div></div>';
   try {
-    const r = await call('reviewedList', {year: rvY, month: rvM});
+    const r = await viewCall('reviewedList', {year: rvY, month: rvM});
     if (r.error) { box.innerHTML = '<div class="card">' + esc(r.error) + '</div>'; return; }
     if (!r.items.length) { box.innerHTML = '<div class="card" style="text-align:center;color:#999">這個月沒有已審核的紀錄</div>'; return; }
     box.innerHTML = r.items.map(doneCard).join('');
@@ -1506,7 +1507,7 @@ async function voidRecord(kind, id) {
   if (reason === null) return;
   reviewing = true;
   try {
-    const r = await (kind === 'leave' ? leaveCall : call)(kind === 'leave' ? 'voidLeave' : 'voidMakeup',
+    const r = await (kind === 'leave' ? leaveCall : viewCall)(kind === 'leave' ? 'voidLeave' : 'voidMakeup',
       kind === 'leave' ? {leaveId: id, reason} : {requestId: id, reason});
     if (r.error) toast('❌ ' + r.error, 5000); else toast('已作廢，已通知員工');
   } catch (e) { toast('❌ ' + (e.message || e), 4500); }
@@ -1519,7 +1520,7 @@ async function renderReview() {
   const box = document.getElementById('reviewList');
   box.innerHTML = '<div class="card" style="text-align:center"><div class="spinner" style="margin:8px auto"></div></div>';
   try {
-    const [mk, lv] = await Promise.all([call('pendingMakeups'), leaveCall('pendingLeaves')]);
+    const [mk, lv] = await Promise.all([viewCall('pendingMakeups'), leaveCall('pendingLeaves')]);
     if (mk.error) { box.innerHTML = '<div class="card">' + esc(mk.error) + '</div>'; return; }
     if (lv.error) { box.innerHTML = '<div class="card">' + esc(lv.error) + '</div>'; return; }
     if (!mk.items.length && !lv.items.length) {
@@ -1588,7 +1589,7 @@ async function doReview(id, decision) {
   } else if (!confirm(id.indexOf(',') >= 0 ? '確定核准這天的上班與下班補打卡？' : '確定核准這筆補打卡？')) return;
   reviewing = true;
   try {
-    const r = await call('reviewMakeup', {requestIds: String(id).split(','), decision, note});
+    const r = await viewCall('reviewMakeup', {requestIds: String(id).split(','), decision, note});
     if (r.error) {
       if (r.code === 'MAKEUP_CONFLICT') { mkConflict[id] = true; toast('⚠️ 和既有打卡順序衝突，請勾選要作廢的打卡', 5000); }
       else toast('❌ ' + r.error, 5000);
@@ -1606,7 +1607,7 @@ async function doReviewReplace(id) {
   if (!confirm('將作廢勾選的 ' + ids.length + ' 筆既有打卡，接著核准這張補打卡。確定嗎？')) return;
   reviewing = true;
   try {
-    const r = await call('reviewMakeup', {requestIds: String(id).split(','), decision: 'approve', note: '', voidRecordIds: ids});
+    const r = await viewCall('reviewMakeup', {requestIds: String(id).split(','), decision: 'approve', note: '', voidRecordIds: ids});
     if (r.error) toast('❌ ' + r.error, 6000);
     else { delete mkConflict[id]; toast('✅ 已作廢並核准，已通知員工'); }
   } catch (e) { toast('❌ ' + (e.message || e), 4500); }
