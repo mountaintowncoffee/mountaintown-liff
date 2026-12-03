@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：app.html　｜　放在 GitHub Pages：mountaintown-liff（畫面左下角的小字就是這裡的版本）
+ v2.30.0  2026-12-03 22:55  搬移第 1 批：個人資料、綁定、員工名單、班表與出勤改走 Supabase staff（開關 VIEW_FN，先 'owner'：只有負責人走新系統）；班表與出勤多顯示排班工時；負責人多一顆「全員本月工時」
  v2.29.1  2026-12-03 15:45  我的假期「今年統計」：兼職多一行「病假（含待審核）／上限」（上限照平均每週工時比例：每週工時 ÷ 40 × 30 天，由 Supabase leave_stats 算；正職不顯示）
  v2.29.0  2026-12-03 14:45  打卡地點與班表不同時先跳確認視窗（確定才打卡並通知負責人，取消不記錄）；全員班表今天那一列加淡黃底、日期格加框，打開本月時自動捲到今天
  v2.28.6  2026-12-03 14:35  電腦瀏覽器登入：LINE 已帶回 code 但 LIFF 沒有去換憑證時，改由本頁照 LIFF 相同方式換取（POST oauth2/v2.1/token），成功就存入 LIFF 的登入資料並重新載入；失敗則在診斷畫面顯示 LINE 的錯誤
@@ -252,7 +253,8 @@ input[type="date"].input,input[type="time"].input{-webkit-appearance:none;appear
 <div class="screen" id="sAtt">
   <div class="header"><div class="header-wrap"><button class="back" onclick="show('sMenu')">‹</button><div class="header-title">班表與出勤</div></div></div>
   <div class="content">
-    <div class="form-group" id="attWhoBox" style="display:none"><select class="select" id="attWho" onchange="renderAtt()"></select></div>
+    <div class="form-group" id="attWhoBox" style="display:none"><select class="select" id="attWho" onchange="renderAtt()"></select>
+      <button class="mini" id="btnAllHours" style="margin-top:6px;display:none" onclick="showAllHours()">全員本月工時</button></div>
     <div class="month-nav">
       <button onclick="shiftMonth(-1)">‹</button>
       <div id="attMonth" style="font-weight:600"></div>
@@ -404,7 +406,7 @@ input[type="date"].input,input[type="time"].input{-webkit-appearance:none;appear
 </div>
 
 <div class="toast" id="toast"></div>
-<div style="position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) - 10px);left:30px;font-size:9px;color:#ccc;pointer-events:none;z-index:10000">v2.29.1</div>
+<div style="position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) - 10px);left:30px;font-size:9px;color:#ccc;pointer-events:none;z-index:10000">v2.30.0</div>
 
 <script>
 const LIFF_ID = '2011700774-SyRPvpY4';
@@ -470,6 +472,11 @@ const staffCall = (action, data) => apiPost(STAFF_API, action, data);   // 員�
 const clockCall = (action, data) => apiPost(USE_CLOCK_FN ? CLOCK_API : API, action, data);   // 打卡頁（讀取狀態、打卡、取消）
 // 請假改由 Supabase 雲端小程式 staff 處理（分兩階段上線）：'off'＝全部走 Apps Script；'owner'＝只有負責人走新系統；'all'＝所有人走新系統
 const LEAVE_FN = 'all';
+// 搬移第 1 批（個人資料、綁定、員工名單、班表與出勤）：'off'＝Apps Script；'owner'＝只有負責人走 Supabase；'all'＝全部走 Supabase
+const VIEW_FN = 'owner';
+const viewNew = () => VIEW_FN === 'all' || (VIEW_FN === 'owner' && window.myRole === '負責人');
+const viewCall = (action, data) => viewNew() ? staffCall(action, data) : call(action, data);
+const meCall = (action, data) => VIEW_FN === 'all' ? staffCall(action, data) : call(action, data);   // 還不知道是誰時只能看全員開關
 const leaveNew = () => LEAVE_FN === 'all' || (LEAVE_FN === 'owner' && window.myRole === '負責人');
 const leaveCall = (action, data) => leaveNew() ? staffCall(action, data) : call(action, data);   // 請假（申請、我的假期、取消、審核、作廢）
 
@@ -843,7 +850,7 @@ async function init() {
     }
     try { sessionStorage.removeItem('mtLoginTry'); sessionStorage.removeItem('mtManualTried'); } catch (e) {}
     setStep('2/3 取得員工資料');
-    const r = await call('getMe');
+    const r = await meCall('getMe');
     if (r.error) throw new Error(r.error);
     if (r.bound) {
       document.getElementById('welcome').textContent = 'Hello~' + r.employee.name;
@@ -872,11 +879,11 @@ async function bindAccount() {
   const btn = document.getElementById('btnBind');
   btn.disabled = true; btn.textContent = '綁定中，請稍候...';
   try {
-    const r = await call('bindLine', {staffName: name});
+    const r = await meCall('bindLine', {staffName: name});
     if (r.error) { toast('❌ ' + r.error, 4000); btn.disabled = false; btn.textContent = '確認綁定'; return; }
     document.getElementById('welcome').textContent = 'Hello~' + name;
     toast('✅ 綁定成功！');
-    try { const me = await call('getMe'); if (me.employee) applyRole(me.employee); } catch (e) {}
+    try { const me = await meCall('getMe'); if (me.employee) applyRole(me.employee); } catch (e) {}
     setTimeout(() => show('sMenu'), 1000);
   } catch (e) {
     toast('❌ ' + (e.message || e), 4000);
@@ -1039,13 +1046,14 @@ async function loadAttendance() {
     sel.innerHTML = '<option value="' + esc(window.myEmployeeId) + '">我自己</option>' +
       list.filter(x => x.employee_id !== window.myEmployeeId).map(x => '<option value="' + esc(x.employee_id) + '">' + esc(x.name) + '</option>').join('');
     sel.value = window.myEmployeeId;
+    document.getElementById('btnAllHours').style.display = viewNew() ? '' : 'none';
   } else { box.style.display = 'none'; }
   renderAtt();
 }
 // 員工名單（依班表順序）；失敗不快取，下次再試
 async function ensureEmpList() {
   if (schedEmpList && schedEmpList.length) return schedEmpList;
-  try { const r = await call('employeeList'); if (!r.error) schedEmpList = r.items; } catch (e) {}
+  try { const r = await viewCall('employeeList'); if (!r.error) schedEmpList = r.items; } catch (e) {}
   return schedEmpList || [];
 }
 function shiftMonth(d) { [attY, attM] = addMonth(attY, attM, d); renderAtt(); }
@@ -1059,7 +1067,7 @@ async function renderAtt() {
   try {
     const who = document.getElementById('attWho'), params = {year: attY, month: attM};
     if (window.myRole === '負責人' && who && who.value && who.value !== window.myEmployeeId) params.employeeId = who.value;
-    const [r, hr] = await Promise.all([call('myMonthView', params),
+    const [r, hr] = await Promise.all([viewCall('myMonthView', params),
       staffCall('monthHolidays', {year: attY, month: attM}).catch(() => ({}))]);
     if (seq !== attSeq) return;
     const holBy = {}; ((hr && hr.holidays) || []).forEach(h => { if (h.double_pay) holBy[h.date] = h.name; });                       // 已切換月份或人，丟掉舊結果
@@ -1128,7 +1136,9 @@ async function renderAtt() {
         esc(d.slice(5)) + ' <span style="font-size:11px;color:#999">週' + dowOf(d) + '</span>' +
         (holBy[d] ? ' <span style="font-size:11px;color:#b5651d">' + esc(holBy[d]) + (hasShift && !fullLeave ? '・國定假日出勤' : '') + '</span>' : '') + '</div>' + lines + '</div>' + tag + '</div>');
     });
+    const hs = r.hours;          // Supabase 才有：排班工時（班表時間；2027 起超過 4 小時扣 30 分鐘）
     sum.innerHTML = '<div class="stat-row"><span>排班天數</span><span class="stat-val">' + shiftDays + ' 天</span></div>' +
+      (hs ? '<div class="stat-row"><span>排班工時</span><span class="stat-val">' + (hs.sched_seconds / 3600).toFixed(1) + ' h</span></div>' : '') +
       '<div class="stat-row"><span>出勤天數</span><span class="stat-val">' + Object.keys(byDate).length + ' 天</span></div>' +
       '<div class="stat-row"><span>打卡總時數</span><span class="stat-val">' + total.toFixed(1) + ' h</span></div>' +
       (leaveMin ? '<div class="stat-row"><span>已核准請假時數</span><span class="stat-val">' + fmtDur(leaveMin) + '</span></div>' : '') +
@@ -1137,6 +1147,29 @@ async function renderAtt() {
     const t = document.getElementById('attToday');
     if (t && attY + '-' + (attM < 10 ? '0' : '') + attM === today.slice(0, 7)) t.scrollIntoView({block: 'center'});
   } catch (e) { if (seq === attSeq) sum.textContent = e.message || e; }
+}
+
+// 負責人：全員本月工時（排班／打卡／請假，含合計；資料庫 att_month_hours）
+async function showAllHours() {
+  const sum = document.getElementById('attSummary'), list = document.getElementById('attList');
+  sum.innerHTML = '<div style="text-align:center"><div class="spinner" style="margin:8px auto"></div></div>'; list.innerHTML = '';
+  try {
+    const r = await staffCall('monthHours', {year: attY, month: attM});
+    if (r.error) { sum.textContent = r.error; return; }
+    const h = x => (x / 3600).toFixed(1);
+    sum.innerHTML = '<div style="font-weight:600;margin-bottom:6px">' + attY + ' 年 ' + attM + ' 月　全員工時（小時）</div>' +
+      '<div class="stat-row"><span>排班合計</span><span class="stat-val">' + h(r.total.sched_seconds) + '</span></div>' +
+      '<div class="stat-row"><span>打卡合計</span><span class="stat-val">' + h(r.total.punch_seconds) + '</span></div>' +
+      '<div class="stat-row"><span>請假合計</span><span class="stat-val">' + h(r.total.leave_seconds) + '</span></div>' +
+      '<div style="font-size:11px;color:#999">排班工時照班表時間（2026 年 A 8、B／工作室 6、活動 8 小時；2027 起超過 4 小時扣 30 分鐘；代班用代班時間），請假沒有扣掉；打卡工時為上下班相加（2027 起超過 4 小時扣 30 分鐘）</div>' +
+      '<div style="margin-top:8px"><button class="mini" onclick="renderAtt()">回到個人</button></div>';
+    list.innerHTML = '<div style="display:grid;grid-template-columns:1fr repeat(4,auto);gap:4px 10px;font-size:13px">' +
+      '<b>姓名</b><b>排班</b><b>打卡</b><b>請假</b><b>天數</b>' +
+      r.rows.map(x => '<span>' + esc(x.name) + ' <span style="font-size:11px;color:#999">' + esc(x.labor_type || '') + '</span></span>' +
+        '<span>' + h(x.sched_seconds) + '</span><span>' + h(x.punch_seconds) + '</span><span>' + h(x.leave_seconds) + '</span>' +
+        '<span style="color:#999">' + x.sched_days + '／' + x.punch_days + '</span>').join('') + '</div>' +
+      '<div style="font-size:11px;color:#999;margin-top:6px">天數＝排班天數／打卡天數</div>';
+  } catch (e) { sum.textContent = e.message || e; }
 }
 
 // 負責人作廢單筆打卡（不刪除；員工會收到 LINE 通知）
@@ -1610,7 +1643,7 @@ async function openLeave() {
   toggleCovBox();
   if (!schedEmpList || !schedEmpList.length) {
     try {
-      const r = await call('employeeList');
+      const r = await viewCall('employeeList');
       if (r.error) throw new Error(r.error);
       schedEmpList = r.items || [];
     } catch (err) {
