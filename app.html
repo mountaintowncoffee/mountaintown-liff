@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：app.html　｜　放在 GitHub Pages：mountaintown-liff（畫面左下角的小字就是這裡的版本）
+ v2.32.1  2026-12-03 23:38  全員班表：今天那一列底色改更淺、日期格不再加框（保留粗體）；國定假日改淡紅底深紅字；班表與出勤、劃假頁的國定假日標示也改紅色系
  v2.32.0  2026-12-03 22:45  搬移第 3b 批：異常清單（月底核對）改走 Supabase staff（開關 VIEW_FN）
  v2.31.0  2026-12-03 22:40  搬移第 2、3 批：補打卡申請、我的補打卡、待審核補卡、核准／拒絕、作廢補卡、作廢打卡、已審核清單改走 Supabase staff（同一個開關 VIEW_FN，目前 'owner'）
  v2.30.0  2026-12-03 22:55  搬移第 1 批：個人資料、綁定、員工名單、班表與出勤改走 Supabase staff（開關 VIEW_FN，先 'owner'：只有負責人走新系統）；班表與出勤多顯示排班工時；負責人多一顆「全員本月工時」
@@ -109,13 +110,13 @@ input[type="date"].input,input[type="time"].input{-webkit-appearance:none;appear
 .wcal .wd{aspect-ratio:1;border-radius:8px;background:#f3f3f3;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:13px;cursor:pointer;user-select:none}
 .wcal .wd.we{color:#BE5A34}
 .wcal .wd b{font-size:11px;font-weight:600;margin-top:1px}
-.wcal .wd.t休{background:#8c8c8c;color:#fff}.wcal .wd.t例假{background:#5b7fa6;color:#fff}.wcal .wd.t特休{background:#BE5A34;color:#fff}.wcal .wd.t可{background:#3d9a62;color:#fff}.wcal .wd.t國定假日{background:#b5651d;color:#fff}
+.wcal .wd.t休{background:#8c8c8c;color:#fff}.wcal .wd.t例假{background:#5b7fa6;color:#fff}.wcal .wd.t特休{background:#BE5A34;color:#fff}.wcal .wd.t可{background:#3d9a62;color:#fff}.wcal .wd.t國定假日{background:#b3261e;color:#fff}
 .hwcard{background:#fff7ee;border:1px solid #f0c99a;border-radius:12px;padding:12px 14px;margin-bottom:12px;cursor:pointer;font-size:14px;line-height:1.6}
 .hwrow{border-top:1px solid var(--border);padding:12px 0}.hwrow:first-child{border-top:0}
 .hwbtns{display:flex;gap:8px;margin-top:8px}.hwbtns button{flex:1;padding:10px 0;border-radius:8px;border:1px solid var(--border);background:#fff;font-size:15px}
 .btn-mini{padding:8px 12px;border-radius:8px;border:1px solid var(--border);background:#fff;font-size:14px}
 .hwbtns button.on{background:var(--green);border-color:var(--green);color:#fff}.hwbtns button:disabled{opacity:.55}
-.wcal .wd.hol{box-shadow:inset 0 0 0 2px #e09a3e}.wcal .wd i{font-size:10px;font-style:normal;color:#b5651d;margin-top:1px}
+.wcal .wd.hol{box-shadow:inset 0 0 0 2px #e8908b}.wcal .wd i{font-size:10px;font-style:normal;color:#b3261e;margin-top:1px}
 .wchips{display:flex;gap:6px;margin-top:8px}
 .wchip{flex:1;padding:8px 0;border-radius:8px;border:1px solid var(--border);background:#fff;text-align:center;font-size:14px;cursor:pointer}
 .wchip.on{border-color:var(--green);background:var(--green);color:#fff}
@@ -149,7 +150,7 @@ input[type="date"].input,input[type="time"].input{-webkit-appearance:none;appear
 .tcell .p{font-size:10px;color:#666}.tcell.part::after{content:'';position:absolute;top:-2px;right:-4px;width:7px;height:7px;border-radius:50%;background:#d32f2f;border:1px solid #fff}
 .tcell .cv{font-size:9px;color:#1565c0}
 .lvtxt{font-size:10px;color:#aaa;line-height:1.2;text-align:center}.lvtxt.req{color:#d32f2f}
-.sgrid .daycell.dp{background:#fbe7cf}.sgrid .daycell.dp .w{color:#8a4a00}
+.sgrid .daycell.dp{background:#fbd5d3}.sgrid .daycell.dp .w{color:#b3261e}
 .shift-chip.part::after{content:'';position:absolute;top:-3px;right:-3px;width:8px;height:8px;border-radius:50%;background:#d32f2f;border:1px solid #fff}
 .tabs{display:flex;gap:8px;margin-bottom:12px}
 .tabs button{flex:1;padding:10px;border:1px solid var(--border);border-radius:8px;background:#fff;font-size:14px;cursor:pointer}
@@ -183,8 +184,8 @@ input[type="date"].input,input[type="time"].input{-webkit-appearance:none;appear
 .conflict{background:#fff8f3;border:1px solid #f1d2c4;border-radius:10px;padding:10px 12px;margin-top:8px;font-size:13px}
 .conflict label{display:flex;gap:8px;align-items:center;padding:6px 0;font-size:14px}
 .conflict input{width:18px;height:18px;accent-color:var(--green)}
-.sgrid .cell.today:not(.dp){background:#fff4c2}
-.sgrid .cell.daycell.today{box-shadow:inset 0 0 0 2px #BE5A34;font-weight:700}
+.sgrid .cell.today:not(.dp){background:#fffbe6}
+.sgrid .cell.daycell.today{font-weight:700}
 </style>
 </head>
 <body>
@@ -408,7 +409,7 @@ input[type="date"].input,input[type="time"].input{-webkit-appearance:none;appear
 </div>
 
 <div class="toast" id="toast"></div>
-<div style="position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) - 10px);left:30px;font-size:9px;color:#ccc;pointer-events:none;z-index:10000">v2.32.0</div>
+<div style="position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) - 10px);left:30px;font-size:9px;color:#ccc;pointer-events:none;z-index:10000">v2.32.1</div>
 
 <script>
 const LIFF_ID = '2011700774-SyRPvpY4';
@@ -1099,7 +1100,7 @@ async function renderAtt() {
       if (!segs.length && !lvs.length && !hasShift) {
         rows.push('<div class="list-item" style="padding:6px 0"><div style="font-size:12px;color:#aaa">' + esc(d.slice(5)) +
           ' 週' + dowOf(d) + '　' + esc(sd && sd.leave ? sd.leave.label : '—') +
-          (holBy[d] ? ' <span style="color:#b5651d">' + esc(holBy[d]) + '</span>' : '') + '</div></div>');
+          (holBy[d] ? ' <span style="color:#b3261e">' + esc(holBy[d]) + '</span>' : '') + '</div></div>');
         return;
       }
       let lines = '';
@@ -1136,7 +1137,7 @@ async function renderAtt() {
         : (hasShift && d < today ? '<span class="badge gray">無打卡</span>' : '');
       rows.push('<div class="list-item"' + (d === today ? ' id="attToday" style="background:#fffde7"' : '') + '><div><div style="font-size:13px;font-weight:500">' +
         esc(d.slice(5)) + ' <span style="font-size:11px;color:#999">週' + dowOf(d) + '</span>' +
-        (holBy[d] ? ' <span style="font-size:11px;color:#b5651d">' + esc(holBy[d]) + (hasShift && !fullLeave ? '・國定假日出勤' : '') + '</span>' : '') + '</div>' + lines + '</div>' + tag + '</div>');
+        (holBy[d] ? ' <span style="font-size:11px;color:#b3261e">' + esc(holBy[d]) + (hasShift && !fullLeave ? '・國定假日出勤' : '') + '</span>' : '') + '</div>' + lines + '</div>' + tag + '</div>');
     });
     const hs = r.hours;          // Supabase 才有：排班工時（班表時間；2027 起超過 4 小時扣 30 分鐘）
     sum.innerHTML = '<div class="stat-row"><span>排班天數</span><span class="stat-val">' + shiftDays + ' 天</span></div>' +
