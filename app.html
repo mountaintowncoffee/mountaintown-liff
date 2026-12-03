@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：app.html　｜　放在 GitHub Pages：mountaintown-liff（畫面左下角的小字就是這裡的版本）
+ v2.28.6  2026-12-03 14:35  電腦瀏覽器登入：LINE 已帶回 code 但 LIFF 沒有去換憑證時，改由本頁照 LIFF 相同方式換取（POST oauth2/v2.1/token），成功就存入 LIFF 的登入資料並重新載入；失敗則在診斷畫面顯示 LINE 的錯誤
  v2.28.5  2026-12-02 18:10  登入失敗診斷：顯示 LIFF 設定的網址（endpointUrl）、LINE 帶回的 liffRedirectUri，以及初始化時 LIFF 的警告訊息
  v2.28.4  2026-12-02 18:00  登入失敗診斷：顯示登入暫存裡有哪些欄位（只列欄位名稱）與 LIFF 環境資訊
  v2.28.3  2026-12-02 17:45  登入失敗診斷：記錄 LINE 換取登入憑證的請求有沒有送出與結果（狀態碼、錯誤代碼），以及登入期限 cookie、accessToken 是否存在
@@ -399,7 +400,7 @@ input[type="date"].input,input[type="time"].input{-webkit-appearance:none;appear
 </div>
 
 <div class="toast" id="toast"></div>
-<div style="position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) - 10px);left:30px;font-size:9px;color:#ccc;pointer-events:none;z-index:10000">v2.28.5</div>
+<div style="position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) - 10px);left:30px;font-size:9px;color:#ccc;pointer-events:none;z-index:10000">v2.28.6</div>
 
 <script>
 const LIFF_ID = '2011700774-SyRPvpY4';
@@ -728,6 +729,29 @@ function watchTokenFetch() {
     } catch (e) { tokenLog.push('連線失敗 ' + String(e && e.message || e).slice(0, 80)); throw e; }
   };
 }
+// 電腦瀏覽器：LINE 已帶回 code、瀏覽器也有登入暫存，但 LIFF 沒有去換憑證時，照 LIFF 相同的方式換取，存進 LIFF 的保存位置
+async function manualTokenExchange(q) {
+  try {
+    const key = 'LIFF_STORE:' + LIFF_ID + ':';
+    const tmp = JSON.parse(localStorage.getItem(key + 'loginTmp') || 'null');
+    if (!tmp || !tmp.codeVerifier || !q.get('code') || !q.get('liffClientId')) return false;
+    const body = new URLSearchParams({grant_type: 'authorization_code', client_id: q.get('liffClientId'), appId: LIFF_ID,
+      code: q.get('code'), code_verifier: tmp.codeVerifier, redirect_uri: q.get('liffRedirectUri') || (location.origin + location.pathname),
+      id_token_key_type: 'JWK'});
+    const r = await fetch('https://api.line.me/oauth2/v2.1/token', {method: 'POST',
+      headers: {'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8'}, body: body.toString()});
+    if (!r.ok) return false;                      // 錯誤內容已由 watchTokenFetch 記錄，顯示在診斷畫面
+    const t = await r.json();
+    if (!t.access_token) return false;
+    const exp = new Date(Date.now() + 1000 * (t.expires_in || 2592000));
+    localStorage.setItem(key + 'accessToken', JSON.stringify(t.access_token));
+    localStorage.setItem(key + 'clientId', JSON.stringify(q.get('liffClientId')));
+    localStorage.removeItem(key + 'loginTmp');
+    document.cookie = 'LIFF_STORE:expires:' + LIFF_ID + '=' + exp.getTime() + '; expires=' + exp.toUTCString() + '; path=/';
+    return true;
+  } catch (e) { tokenLog.push('本頁換取失敗 ' + String(e && e.message || e).slice(0, 80)); return false; }
+}
+
 // 診斷用：只看 LIFF 保存的項目名稱，不讀內容
 function storeHas(st, k) { try { return st.getItem('LIFF_STORE:' + LIFF_ID + ':' + k) !== null ? '有' : '沒有'; } catch (e) { return '無法讀取'; } }
 function storeKeys() {
@@ -777,7 +801,7 @@ function showLoginFail(back, tries) {
     '<div style="color:#c62828;font-weight:600;margin-bottom:8px">LINE 登入沒有成功，已停止重複跳轉</div>' +
     '<div>請把這個畫面截圖給負責人或 Claude：</div>' +
     '<div style="margin:12px 0;padding:12px;background:#f5f5f5;border-radius:8px;word-break:break-all">' + rows.map(esc).join('<br>') + '</div>' +
-    '<button class="btn btn-primary" onclick="try{sessionStorage.removeItem(\'mtLoginTry\')}catch(e){};liff.login()">再試一次登入</button></div>';
+    '<button class="btn btn-primary" onclick="try{sessionStorage.removeItem(\'mtLoginTry\');sessionStorage.removeItem(\'mtManualTried\')}catch(e){};liff.login()">再試一次登入</button></div>';
 }
 
 async function init() {
@@ -804,11 +828,16 @@ async function init() {
       let tries = null;
       try { tries = JSON.parse(sessionStorage.getItem('mtLoginTry') || 'null'); } catch (e) {}
       const recent = tries && Date.now() - tries.t < 120000;
+      if (back.code && !back.error && !sessionStorage.getItem('mtManualTried')) {
+        try { sessionStorage.setItem('mtManualTried', '1'); } catch (e) {}
+        setStep('完成 LINE 登入');
+        if (await manualTokenExchange(q0)) { location.replace(location.origin + location.pathname); return; }
+      }
       if (back.code || back.error || recent) { showLoginFail(back, tries); return; }
       try { sessionStorage.setItem('mtLoginTry', JSON.stringify({t: Date.now(), n: 1})); } catch (e) {}
       setStep('登入 LINE 中'); liff.login(); return;
     }
-    try { sessionStorage.removeItem('mtLoginTry'); } catch (e) {}
+    try { sessionStorage.removeItem('mtLoginTry'); sessionStorage.removeItem('mtManualTried'); } catch (e) {}
     setStep('2/3 取得員工資料');
     const r = await call('getMe');
     if (r.error) throw new Error(r.error);
