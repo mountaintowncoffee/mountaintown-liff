@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：app.html　｜　放在 GitHub Pages：mountaintown-liff（畫面左下角的小字就是這裡的版本）
+ v2.33.0  2026-12-03 23:55  全員改走新系統（VIEW_FN 'all'：個人資料、綁定、班表與出勤、補打卡、審核、作廢、異常清單都由 Supabase staff 處理）；拿掉電腦登入的診斷畫面與記錄程式（保留本頁換取憑證與防止重複跳轉），登入失敗只顯示「再試一次」
  v2.32.1  2026-12-03 23:38  全員班表：今天那一列底色改更淺、日期格不再加框（保留粗體）；國定假日改淡紅底深紅字；班表與出勤、劃假頁的國定假日標示也改紅色系
  v2.32.0  2026-12-03 22:45  搬移第 3b 批：異常清單（月底核對）改走 Supabase staff（開關 VIEW_FN）
  v2.31.0  2026-12-03 22:40  搬移第 2、3 批：補打卡申請、我的補打卡、待審核補卡、核准／拒絕、作廢補卡、作廢打卡、已審核清單改走 Supabase staff（同一個開關 VIEW_FN，目前 'owner'）
@@ -409,7 +410,7 @@ input[type="date"].input,input[type="time"].input{-webkit-appearance:none;appear
 </div>
 
 <div class="toast" id="toast"></div>
-<div style="position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) - 10px);left:30px;font-size:9px;color:#ccc;pointer-events:none;z-index:10000">v2.32.1</div>
+<div style="position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) - 10px);left:30px;font-size:9px;color:#ccc;pointer-events:none;z-index:10000">v2.33.0</div>
 
 <script>
 const LIFF_ID = '2011700774-SyRPvpY4';
@@ -476,7 +477,7 @@ const clockCall = (action, data) => apiPost(USE_CLOCK_FN ? CLOCK_API : API, acti
 // 請假改由 Supabase 雲端小程式 staff 處理（分兩階段上線）：'off'＝全部走 Apps Script；'owner'＝只有負責人走新系統；'all'＝所有人走新系統
 const LEAVE_FN = 'all';
 // 搬移第 1～3 批（個人資料、綁定、員工名單、班表與出勤、補打卡、審核、作廢）：'off'＝Apps Script；'owner'＝只有負責人走 Supabase；'all'＝全部走 Supabase
-const VIEW_FN = 'owner';
+const VIEW_FN = 'all';
 const viewNew = () => VIEW_FN === 'all' || (VIEW_FN === 'owner' && window.myRole === '負責人');
 const viewCall = (action, data) => viewNew() ? staffCall(action, data) : call(action, data);
 const meCall = (action, data) => VIEW_FN === 'all' ? staffCall(action, data) : call(action, data);   // 還不知道是誰時只能看全員開關
@@ -725,24 +726,6 @@ function setStep(t) {
   const el = document.getElementById('loadStep');
   if (el) el.textContent = t + '（已等 ' + Math.round((Date.now() - loadT0) / 1000) + ' 秒）';
 }
-// 診斷用：記錄 LIFF 向 LINE 換取登入憑證（/oauth2/v2.1/token）的結果，只記狀態碼與錯誤代碼，不記內容
-const tokenLog = [];
-function watchTokenFetch() {
-  if (window.__mtFetchWatched) return;
-  window.__mtFetchWatched = true;
-  const orig = window.fetch.bind(window);
-  window.fetch = async function (u, opt) {
-    const url = String(u && u.url || u);
-    if (url.indexOf('/oauth2/v2.1/token') < 0) return orig(u, opt);
-    try {
-      const r = await orig(u, opt);
-      let err = '';
-      if (!r.ok) { try { const j = await r.clone().json(); err = (j.error || '') + (j.error_description ? '（' + String(j.error_description).slice(0, 80) + '）' : ''); } catch (e) {} }
-      tokenLog.push('狀態 ' + r.status + (err ? ' ' + err : ''));
-      return r;
-    } catch (e) { tokenLog.push('連線失敗 ' + String(e && e.message || e).slice(0, 80)); throw e; }
-  };
-}
 // 電腦瀏覽器：LINE 已帶回 code、瀏覽器也有登入暫存，但 LIFF 沒有去換憑證時，照 LIFF 相同的方式換取，存進 LIFF 的保存位置
 async function manualTokenExchange(q) {
   try {
@@ -754,7 +737,7 @@ async function manualTokenExchange(q) {
       id_token_key_type: 'JWK'});
     const r = await fetch('https://api.line.me/oauth2/v2.1/token', {method: 'POST',
       headers: {'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8'}, body: body.toString()});
-    if (!r.ok) return false;                      // 錯誤內容已由 watchTokenFetch 記錄，顯示在診斷畫面
+    if (!r.ok) return false;
     const t = await r.json();
     if (!t.access_token) return false;
     const exp = new Date(Date.now() + 1000 * (t.expires_in || 2592000));
@@ -763,58 +746,15 @@ async function manualTokenExchange(q) {
     localStorage.removeItem(key + 'loginTmp');
     document.cookie = 'LIFF_STORE:expires:' + LIFF_ID + '=' + exp.getTime() + '; expires=' + exp.toUTCString() + '; path=/';
     return true;
-  } catch (e) { tokenLog.push('本頁換取失敗 ' + String(e && e.message || e).slice(0, 80)); return false; }
+  } catch (e) { return false; }
 }
 
-// 診斷用：只看 LIFF 保存的項目名稱，不讀內容
-function storeHas(st, k) { try { return st.getItem('LIFF_STORE:' + LIFF_ID + ':' + k) !== null ? '有' : '沒有'; } catch (e) { return '無法讀取'; } }
-function storeKeys() {
-  const out = [];
-  [['L', localStorage], ['S', sessionStorage]].forEach(([n, st]) => {
-    try { for (let i = 0; i < st.length; i++) { const k = st.key(i); if (k && k.indexOf('LIFF_STORE') === 0) out.push(n + ':' + k.split(':').pop()); } }
-    catch (e) { out.push(n + ':無法讀取'); }
-  });
-  return out.join('、') || '無';
-}
-function ctxEndpoint() {
-  try { const v = JSON.parse(localStorage.getItem('LIFF_STORE:' + LIFF_ID + ':context') || 'null'); return v && v.endpointUrl ? v.endpointUrl : '（無）'; }
-  catch (e) { return '無法讀取'; }
-}
-function tmpFields() {
-  try {
-    const v = JSON.parse(localStorage.getItem('LIFF_STORE:' + LIFF_ID + ':loginTmp') || 'null');
-    if (!v || typeof v !== 'object') return String(v);
-    return Object.keys(v).map(k => k + '（' + (v[k] ? '有值' : '空') + '）').join('、') || '沒有欄位';
-  } catch (e) { return '無法讀取'; }
-}
-// 從 LINE 登入頁回來仍未登入：顯示原因（不含任何登入資料的內容），讓負責人截圖回報
-function showLoginFail(back, tries) {
-  let info = [];
-  try { info = ['在 LINE 裡開啟：' + (liff.isInClient() ? '是' : '否'), '系統：' + liff.getOS(), 'LIFF 版本：' + liff.getVersion()]; } catch (e) {}
-  const rows = [
-    'LINE 回傳錯誤：' + (back.error ? back.error + (back.errorDesc ? '（' + back.errorDesc + '）' : '') : '無'),
-    '網址有帶回登入資料（code）：' + (back.code ? '有' : '沒有'),
-    '網址有 state：' + (back.state ? '有' : '沒有') + '　liff.state：' + (back.liffState ? '有' : '沒有'),
-    '網址有 liffClientId：' + (back.clientId ? '有' : '沒有') + '　liffRedirectUri：' + (back.redirectUri ? '有' : '沒有'),
-    '2 分鐘內已跳過登入頁：' + (tries ? '是' : '否'),
-    '換取登入憑證：' + (tokenLog.length ? tokenLog.join('；') : '沒有送出'),
-    '登入期限 cookie：' + (document.cookie.indexOf('LIFF_STORE:expires') >= 0 ? '有' : '沒有') + '　cookie 可用：' + (navigator.cookieEnabled ? '是' : '否'),
-    'accessToken：localStorage ' + storeHas(localStorage, 'accessToken'),
-    '登入暫存（loginTmp）：localStorage ' + storeHas(localStorage, 'loginTmp') + '／sessionStorage ' + storeHas(sessionStorage, 'loginTmp'),
-    'LIFF 保存的項目：' + storeKeys(),
-    '登入暫存的欄位：' + tmpFields(),
-    'LIFF 設定的網址：' + ctxEndpoint(),
-    'LINE 帶回的 liffRedirectUri：' + (back.redirectUriValue || '（無）'),
-    'LIFF 訊息：' + ((window.__mtLiffWarn || []).join(' ｜ ') || '無'),
-    'fetch 已攔截：' + (window.__mtFetchWatched ? '是' : '否') + '　原生 fetch：' + (/native code/.test(String(window.fetch)) ? '是' : '否（已包裝）'),
-    '目前網址：' + location.origin + location.pathname,
-    '瀏覽器：' + navigator.userAgent.slice(0, 160)
-  ].concat(info);
+// 從 LINE 登入頁回來仍未登入：停止重複跳轉，給「再試一次」
+function showLoginFail() {
   document.getElementById('sLoading').innerHTML =
-    '<div style="padding:24px;color:#333;font-size:14px;line-height:1.7">' +
-    '<div style="color:#c62828;font-weight:600;margin-bottom:8px">LINE 登入沒有成功，已停止重複跳轉</div>' +
-    '<div>請把這個畫面截圖給負責人或 Claude：</div>' +
-    '<div style="margin:12px 0;padding:12px;background:#f5f5f5;border-radius:8px;word-break:break-all">' + rows.map(esc).join('<br>') + '</div>' +
+    '<div style="padding:24px;color:#333;font-size:14px;line-height:1.7;text-align:center">' +
+    '<div style="color:#c62828;font-weight:600;margin-bottom:8px">LINE 登入沒有成功</div>' +
+    '<div style="margin-bottom:16px">請按下面的按鈕再試一次；一直不行的話請聯絡負責人。</div>' +
     '<button class="btn btn-primary" onclick="try{sessionStorage.removeItem(\'mtLoginTry\');sessionStorage.removeItem(\'mtManualTried\')}catch(e){};liff.login()">再試一次登入</button></div>';
 }
 
@@ -828,13 +768,8 @@ async function init() {
   try {
     if (API.indexOf('【') === 0) throw new Error('尚未設定 API 網址');
     setStep('1/3 連線 LINE');
-    const q0 = new URLSearchParams(location.search);          // liff.init 會清掉網址參數，先記下來（只記有沒有，不記內容）
-    const back = {code: q0.has('code'), state: q0.has('state'), clientId: q0.has('liffClientId'), redirectUri: q0.has('liffRedirectUri'), liffState: q0.has('liff.state'), error: q0.get('error'), errorDesc: q0.get('error_description')};
-    watchTokenFetch();
-    const liffWarn = [];
-    ['warn', 'error', 'info', 'debug', 'log'].forEach(k => { const o = console[k]; console[k] = function () { try { const t = Array.from(arguments).map(String).join(' '); if (/liff|LIFF|endpoint|token|login/i.test(t)) liffWarn.push(k + ': ' + t.slice(0, 200)); } catch (e) {} return o.apply(console, arguments); }; });
-    window.__mtLiffWarn = liffWarn;
-    back.redirectUriValue = q0.get('liffRedirectUri') || '';
+    const q0 = new URLSearchParams(location.search);          // liff.init 會清掉網址參數，先記下來
+    const back = {code: q0.has('code'), error: q0.get('error')};
     await Promise.race([liff.init({liffId: LIFF_ID}),
       new Promise((_, rej) => setTimeout(() => rej(new Error('連線 LINE 逾時')), 20000))]);
     if (!liff.isLoggedIn()) {
@@ -847,7 +782,7 @@ async function init() {
         setStep('完成 LINE 登入');
         if (await manualTokenExchange(q0)) { location.replace(location.origin + location.pathname); return; }
       }
-      if (back.code || back.error || recent) { showLoginFail(back, tries); return; }
+      if (back.code || back.error || recent) { showLoginFail(); return; }
       try { sessionStorage.setItem('mtLoginTry', JSON.stringify({t: Date.now(), n: 1})); } catch (e) {}
       setStep('登入 LINE 中'); liff.login(); return;
     }
