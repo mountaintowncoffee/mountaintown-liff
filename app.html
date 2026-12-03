@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：app.html　｜　放在 GitHub Pages：mountaintown-liff（畫面左下角的小字就是這裡的版本）
+ v2.29.0  2026-12-03 14:45  打卡地點與班表不同時先跳確認視窗（確定才打卡並通知負責人，取消不記錄）；全員班表今天那一列加淡黃底、日期格加框，打開本月時自動捲到今天
  v2.28.6  2026-12-03 14:35  電腦瀏覽器登入：LINE 已帶回 code 但 LIFF 沒有去換憑證時，改由本頁照 LIFF 相同方式換取（POST oauth2/v2.1/token），成功就存入 LIFF 的登入資料並重新載入；失敗則在診斷畫面顯示 LINE 的錯誤
  v2.28.5  2026-12-02 18:10  登入失敗診斷：顯示 LIFF 設定的網址（endpointUrl）、LINE 帶回的 liffRedirectUri，以及初始化時 LIFF 的警告訊息
  v2.28.4  2026-12-02 18:00  登入失敗診斷：顯示登入暫存裡有哪些欄位（只列欄位名稱）與 LIFF 環境資訊
@@ -178,6 +179,8 @@ input[type="date"].input,input[type="time"].input{-webkit-appearance:none;appear
 .conflict{background:#fff8f3;border:1px solid #f1d2c4;border-radius:10px;padding:10px 12px;margin-top:8px;font-size:13px}
 .conflict label{display:flex;gap:8px;align-items:center;padding:6px 0;font-size:14px}
 .conflict input{width:18px;height:18px;accent-color:var(--green)}
+.sgrid .cell.today{background:#fff4c2}
+.sgrid .cell.daycell.today{box-shadow:inset 0 0 0 2px #BE5A34;font-weight:700}
 </style>
 </head>
 <body>
@@ -400,7 +403,7 @@ input[type="date"].input,input[type="time"].input{-webkit-appearance:none;appear
 </div>
 
 <div class="toast" id="toast"></div>
-<div style="position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) - 10px);left:30px;font-size:9px;color:#ccc;pointer-events:none;z-index:10000">v2.28.6</div>
+<div style="position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) - 10px);left:30px;font-size:9px;color:#ccc;pointer-events:none;z-index:10000">v2.29.0</div>
 
 <script>
 const LIFF_ID = '2011700774-SyRPvpY4';
@@ -1000,7 +1003,13 @@ async function doClock(type) {
     setLoc('📍 取得定位中…');
     const pos = await getPos();
     setLoc('⏳ 打卡中…');
-    const r = await clockCall(type === 'in' ? 'clockIn' : 'clockOut', {lat: pos.coords.latitude, lng: pos.coords.longitude});
+    let r = await clockCall(type === 'in' ? 'clockIn' : 'clockOut', {lat: pos.coords.latitude, lng: pos.coords.longitude});
+    if (r.code === 'LOC_CONFIRM') {                       // 地點與班表不同：員工確定才打卡（會通知負責人）
+      if (!confirm(r.message)) { setLoc('已取消打卡（沒有記錄）'); toast('已取消打卡'); busy = false; applyButtons(); return; }
+      setLoc('⏳ 打卡中…');
+      r = await clockCall(type === 'in' ? 'clockIn' : 'clockOut', {lat: pos.coords.latitude, lng: pos.coords.longitude, confirm: true});
+    }
+    if (r.code === 'LOC_CONFIRM') r = {error: '打卡沒有完成，請重新整理後再試'};
     if (r.error) {
       setLoc('❌ ' + r.error + farText(r.error), 'err');
       toast('❌ ' + r.error, (r.code === 'TOO_SOON' || r.code === 'TOO_EARLY') ? 7000 : 4000);
@@ -1860,28 +1869,33 @@ async function renderAllSchedule() {
     if (r.error) { box.textContent = r.error; return; }
     if (!r.employees.length) { box.innerHTML = '<div style="text-align:center;color:#999;padding:12px">這個月還沒有排班</div>'; return; }
     const n = r.employees.length, y0 = allY, m0 = allM, hol = {};
+    const tp = taipeiToday().split('-'), todayD = (Number(tp[0]) === y0 && Number(tp[1]) === m0) ? Number(tp[2]) : 0;
     (r.holidays || []).forEach(h => { if (h.double_pay) hol[Number(h.date.slice(8, 10))] = h.name; });
     let html = '<div class="sgrid" style="grid-template-columns:34px repeat(' + n + ', 46px)">';
     html += '<div class="cell hcell corner"></div>';
     r.employees.forEach(e => { html += '<div class="cell hcell">' + verticalName(e.name) + '</div>'; });
     for (let d = 1; d <= r.days; d++) {
       const dow = WEEKDAYS[new Date(y0 + '-' + String(m0).padStart(2, '0') + '-' + String(d).padStart(2, '0') + 'T12:00:00+08:00').getDay()];
-      html += '<div class="cell daycell' + (hol[d] ? ' dp' : '') + '"' + (hol[d] ? ' title="' + esc(hol[d]) + '"' : '') + '><span class="d">' + d + '</span><span class="w">' + dow + '</span></div>';
+      const isToday = d === todayD;
+      html += '<div class="cell daycell' + (hol[d] ? ' dp' : '') + (isToday ? ' today' : '') + '"' + (isToday ? ' id="allTodayRow"' : '') + (hol[d] ? ' title="' + esc(hol[d]) + '"' : '') + '><span class="d">' + d + '</span><span class="w">' + dow + '</span></div>';
       r.employees.forEach(e => {
         const c = e.cells[d];
-        if (!c) { html += '<div class="cell"></div>'; return; }
+        const tc = d === todayD ? ' today' : '';
+        if (!c) { html += '<div class="cell' + tc + '"></div>'; return; }
         if (c.leave) {
           const nm = c.leave === '國定假日' ? '國定<br>假日' : esc(c.leave);
-          html += '<div class="cell"><span class="lvtxt' + (c.req ? ' req' : '') + '">' + nm + '</span></div>';
+          html += '<div class="cell' + tc + '"><span class="lvtxt' + (c.req ? ' req' : '') + '">' + nm + '</span></div>';
           return;
         }
         const ico = c.code === 'W' ? '🍰' : c.pos ? (POS_ICON[c.pos] || '') : '';
         const body = c.start && c.end ? esc(c.start) + '<br>' + esc(c.end) + ico : (c.code === '活' ? '活動' : ico || esc(c.code));
-        html += '<div class="cell"><span class="tcell' + (c.part ? ' part' : '') + '">' + body + (c.cover ? '<span class="cv">代班</span>' : '') + '</span></div>';
+        html += '<div class="cell' + tc + '"><span class="tcell' + (c.part ? ' part' : '') + '">' + body + (c.cover ? '<span class="cv">代班</span>' : '') + '</span></div>';
       });
     }
     html += '</div><div class="hint" style="margin-top:8px">☆ 領班　Θ 吧台　☺︎ 外場　🍰 工作室<br>橘色日期＝國定假日（雙倍薪資日）　灰字＝休假　紅字＝已核准的整班請假　紅點＝部分時段請假</div>';
     box.innerHTML = html;
+    const tr = document.getElementById('allTodayRow');
+    if (tr) setTimeout(() => tr.scrollIntoView({block: 'center', inline: 'nearest'}), 50);
   } catch (e) { box.textContent = e.message || e; }
 }
 
