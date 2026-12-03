@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：app.html　｜　放在 GitHub Pages：mountaintown-liff（畫面左下角的小字就是這裡的版本）
+ v2.29.1  2026-12-03 15:45  我的假期「今年統計」：兼職多一行「病假（含待審核）／上限」（上限照平均每週工時比例：每週工時 ÷ 40 × 30 天，由 Supabase leave_stats 算；正職不顯示）
  v2.29.0  2026-12-03 14:45  打卡地點與班表不同時先跳確認視窗（確定才打卡並通知負責人，取消不記錄）；全員班表今天那一列加淡黃底、日期格加框，打開本月時自動捲到今天
  v2.28.6  2026-12-03 14:35  電腦瀏覽器登入：LINE 已帶回 code 但 LIFF 沒有去換憑證時，改由本頁照 LIFF 相同方式換取（POST oauth2/v2.1/token），成功就存入 LIFF 的登入資料並重新載入；失敗則在診斷畫面顯示 LINE 的錯誤
  v2.28.5  2026-12-02 18:10  登入失敗診斷：顯示 LIFF 設定的網址（endpointUrl）、LINE 帶回的 liffRedirectUri，以及初始化時 LIFF 的警告訊息
@@ -403,7 +404,7 @@ input[type="date"].input,input[type="time"].input{-webkit-appearance:none;appear
 </div>
 
 <div class="toast" id="toast"></div>
-<div style="position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) - 10px);left:30px;font-size:9px;color:#ccc;pointer-events:none;z-index:10000">v2.29.0</div>
+<div style="position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) - 10px);left:30px;font-size:9px;color:#ccc;pointer-events:none;z-index:10000">v2.29.1</div>
 
 <script>
 const LIFF_ID = '2011700774-SyRPvpY4';
@@ -1750,6 +1751,8 @@ async function loadMyLeaves() {
       st = '<div style="font-size:13px;color:#666;margin:10px 0 6px">今年統計</div>' +
         '<div class="stat-row"><span>' + esc(lvName('事假')) + '（含待審核）</span><span class="stat-val">' + fmtSec(s.personal_used_sec) +
           (s.personal_limit_sec != null ? ' ／ 上限 ' + fmtSec(s.personal_limit_sec) : '') + '</span></div>' +
+        (s.sick_limit_sec != null ? '<div class="stat-row"><span>病假（含待審核）</span><span class="stat-val">' + fmtSec(s.sick_used_sec) +
+          ' ／ 上限 ' + fmtSec(s.sick_limit_sec) + '</span></div>' : '') +
         '<div class="stat-row"><span>生理假　本月</span><span class="stat-val">' + s.menstrual_month_days + ' ／ 1 天</span></div>' +
         '<div class="stat-row"><span>生理假　今年已核准</span><span class="stat-val">' + s.menstrual_year_days + ' 天' +
           (s.menstrual_year_days > s.menstrual_free_days ? '（超過 ' + s.menstrual_free_days + ' 天的部分併入病假）' : '（前 ' + s.menstrual_free_days + ' 天不併入病假）') + '</span></div>';
