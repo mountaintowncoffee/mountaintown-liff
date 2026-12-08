@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：app.html　｜　放在 GitHub Pages：mountaintown-liff（畫面左下角的小字就是這裡的版本）
+ v2.34.0  2026-12-08 15:10  換班申請：員工選對象與日期（同天對調或不同天對調）→ 負責人在「審核」核准後直接改班表，雙方 LINE 通知
  v2.33.2  2026-12-08 12:10  異常清單：遲到、早退取消 10／20 分鐘門檻，並在上方列出每人當月遲到、早退次數與分鐘合計
  v2.33.1  2026-12-04 17:12  全員班表今天那一列底色再淺（#fffdf3）；國定假日的紅色改淺（#d9534f），班表與出勤、劃假頁一起改
  v2.33.0  2026-12-03 23:55  全員改走新系統（VIEW_FN 'all'：個人資料、綁定、班表與出勤、補打卡、審核、作廢、異常清單都由 Supabase staff 處理）；拿掉電腦登入的診斷畫面與記錄程式（保留本頁換取憑證與防止重複跳轉），登入失敗只顯示「再試一次」
@@ -226,6 +227,7 @@ input[type="date"].input,input[type="time"].input{-webkit-appearance:none;appear
       <div class="menu-item" onclick="loadAttendance()"><div class="menu-icon">📋</div><div class="menu-name">班表與出勤</div><div class="menu-sub">排班、打卡、請假</div></div>
       <div class="menu-item" onclick="openAllSchedule()"><div class="menu-icon">🗓️</div><div class="menu-name">全員班表</div><div class="menu-sub">查看所有人排班</div></div>
       <div class="menu-item" onclick="openLeave()"><div class="menu-icon">📝</div><div class="menu-name">申請假期</div><div class="menu-sub">特休/事假/病假</div></div>
+      <div class="menu-item" onclick="openShx()"><div class="menu-icon">🔁</div><div class="menu-name">換班申請</div><div class="menu-sub">和同事互換班</div></div>
       <div class="menu-item" onclick="openMakeup()"><div class="menu-icon">🔫</div><div class="menu-name">補打卡</div><div class="menu-sub">忘記打卡補申請</div></div>
       <div class="menu-item" id="menuHoliday" style="display:none" onclick="openHoliday()"><div class="menu-icon">🎌</div><div class="menu-name">國定假日</div><div class="menu-sub">調移、補休／領薪</div></div>
       <div class="menu-item" onclick="openWish()"><div class="menu-icon">🗓️</div><div class="menu-name">劃假</div><div class="menu-sub">下兩週例假、可上班日</div></div>
@@ -344,6 +346,25 @@ input[type="date"].input,input[type="time"].input{-webkit-appearance:none;appear
   </div>
 </div>
 
+<!-- Shift exchange -->
+<div class="screen" id="sShx">
+  <div class="header"><div class="header-wrap"><button class="back" onclick="show('sMenu')">‹</button><div class="header-title">換班申請</div></div></div>
+  <div class="content">
+    <div class="card">
+      <div class="form-group"><label class="label">和誰換班</label><select class="input" id="shxPartner" onchange="shxPreview()"></select></div>
+      <div class="form-group"><label class="label">我要換出去的班（我那天有班）</label><input type="date" class="input" id="shxA" onchange="shxPreview()"></div>
+      <div class="form-group"><label class="label">對方要換給我的班（對方那天有班）</label><input type="date" class="input" id="shxB" onchange="shxPreview()">
+        <div class="hint">兩個人同一天都有班、只是對調：兩個日期選一樣。換成不同天：我接對方那天的班，對方接我這天的班，兩人原本那天都要是休息日。</div></div>
+      <div class="form-group"><label class="label">原因（選填）</label><input type="text" class="input" id="shxReason" maxlength="200"></div>
+      <div id="shxPrev" class="hint" style="margin-bottom:8px"></div>
+      <button class="btn btn-primary" id="btnShx" onclick="submitShx()">送出申請</button>
+      <div class="hint">送出後由負責人審核，核准時班表會直接更新，雙方都會收到 LINE 通知；核准前班表不變。</div>
+    </div>
+    <div class="hint" style="margin:6px 4px">我的換班申請（近 90 天）</div>
+    <div id="shxList"></div>
+  </div>
+</div>
+
 <!-- Review (owner) -->
 <div class="screen" id="sReview">
   <div class="header"><div class="header-wrap"><button class="back" onclick="show('sMenu')">‹</button><div class="header-title">審核</div></div></div>
@@ -412,7 +433,7 @@ input[type="date"].input,input[type="time"].input{-webkit-appearance:none;appear
 </div>
 
 <div class="toast" id="toast"></div>
-<div style="position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) - 10px);left:30px;font-size:9px;color:#ccc;pointer-events:none;z-index:10000">v2.33.2</div>
+<div style="position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) - 10px);left:30px;font-size:9px;color:#ccc;pointer-events:none;z-index:10000">v2.34.0</div>
 
 <script>
 const LIFF_ID = '2011700774-SyRPvpY4';
@@ -1459,13 +1480,15 @@ async function renderReview() {
   const box = document.getElementById('reviewList');
   box.innerHTML = '<div class="card" style="text-align:center"><div class="spinner" style="margin:8px auto"></div></div>';
   try {
-    const [mk, lv] = await Promise.all([viewCall('pendingMakeups'), leaveCall('pendingLeaves')]);
+    const [mk, lv, sx] = await Promise.all([viewCall('pendingMakeups'), leaveCall('pendingLeaves'), viewCall('shxPending').catch(() => ({items: []}))]);
+    const sxItems = (sx && sx.items) || [];
     if (mk.error) { box.innerHTML = '<div class="card">' + esc(mk.error) + '</div>'; return; }
     if (lv.error) { box.innerHTML = '<div class="card">' + esc(lv.error) + '</div>'; return; }
-    if (!mk.items.length && !lv.items.length) {
+    if (!mk.items.length && !lv.items.length && !sxItems.length) {
       box.innerHTML = '<div class="card" style="text-align:center;color:#999">目前沒有待審核的申請 🎉</div>'; return;
     }
     box.innerHTML =
+      (sxItems.length ? '<div class="hint" style="margin:0 4px 6px">換班申請（' + sxItems.length + '）</div>' + sxItems.map(shxCard).join('') : '') +
       (lv.items.length ? '<div class="hint" style="margin:0 4px 6px">請假申請（' + lv.items.length + '）</div>' + lv.items.map(leaveCard).join('') : '') +
       (mk.items.length ? '<div class="hint" style="margin:6px 4px">補打卡申請（' + mk.items.length + '）</div>' + mk.items.map(reviewCard).join('') : '');
   } catch (e) { box.innerHTML = '<div class="card">' + esc(e.message || e) + '</div>'; }
@@ -1822,6 +1845,82 @@ async function renderAnomalies() {
       g.items.map(i => '<div class="an-item"><div><span class="who">' + esc(i.name) + '</span>　<span style="color:#999">' + esc(mdOf(i.date)) + '</span></div>' +
         '<div class="txt">' + esc(i.text) + '</div></div>').join('') + '</div>').join('');
   } catch (e) { sum.textContent = e.message || e; }
+}
+
+// ─ 換班互換 ─
+async function openShx() {
+  show('sShx');
+  document.getElementById('shxA').value = ''; document.getElementById('shxB').value = '';
+  document.getElementById('shxReason').value = ''; document.getElementById('shxPrev').textContent = '';
+  const sel = document.getElementById('shxPartner'), list = await ensureEmpList();
+  sel.innerHTML = '<option value="">請選擇</option>' + list.filter(x => x.employee_id !== window.myEmployeeId)
+    .map(x => '<option value="' + esc(x.employee_id) + '">' + esc(x.name) + '</option>').join('');
+  loadMyShx();
+}
+let shxSeq = 0;
+async function shxPreview() {
+  const box = document.getElementById('shxPrev'), pid = document.getElementById('shxPartner').value;
+  const a = document.getElementById('shxA').value, b = document.getElementById('shxB').value || a;
+  if (!pid || !a) { box.textContent = ''; return; }
+  const my = ++shxSeq; box.textContent = '檢查中…';
+  try {
+    const r = await viewCall('shxCheck', {partner_id: pid, date_a: a, date_b: b});
+    if (my !== shxSeq) return;
+    box.innerHTML = r.error ? '<span style="color:#d9534f">' + esc(r.error) + '</span>'
+      : '換班後：<br>' + r.lines.map(esc).join('<br>');
+  } catch (e) { if (my === shxSeq) box.textContent = e.message || e; }
+}
+async function submitShx() {
+  const pid = document.getElementById('shxPartner').value, a = document.getElementById('shxA').value, b = document.getElementById('shxB').value || a;
+  if (!pid || !a) { toast('請選對象和日期'); return; }
+  const btn = document.getElementById('btnShx'); btn.disabled = true;
+  try {
+    const r = await viewCall('shxRequest', {partner_id: pid, date_a: a, date_b: b, reason: document.getElementById('shxReason').value});
+    if (r.error) { toast(r.error); return; }
+    toast('已送出，等負責人審核');
+    document.getElementById('shxA').value = ''; document.getElementById('shxB').value = ''; document.getElementById('shxPrev').textContent = '';
+    loadMyShx();
+  } catch (e) { toast(e.message || e); } finally { btn.disabled = false; }
+}
+async function loadMyShx() {
+  const box = document.getElementById('shxList');
+  try {
+    const r = await viewCall('shxMy');
+    if (!Array.isArray(r)) { box.innerHTML = ''; return; }
+    box.innerHTML = r.length ? r.map(x => {
+      const d = mdOf(x.date_a) + (x.date_b !== x.date_a ? ' ↔ ' + mdOf(x.date_b) : '');
+      const col = x.status === '已核准' ? 'ok' : x.status === '申請中' ? 'blue' : 'gray';
+      return '<div class="card"><div style="display:flex;justify-content:space-between"><b>' + (x.mine ? '我換給 ' : '') + esc(x.other) + (x.mine ? '' : ' 找我換班') + '</b><span class="badge ' + col + '">' + esc(x.status) + '</span></div>' +
+        '<div style="font-size:14px;margin-top:4px">' + esc(d) + '</div>' +
+        (x.reason ? '<div style="font-size:12px;color:#666">原因：' + esc(x.reason) + '</div>' : '') +
+        (x.review_note ? '<div style="font-size:12px;color:#666">審核備註：' + esc(x.review_note) + '</div>' : '') +
+        (x.mine && x.status === '申請中' ? '<div class="btn-row"><button class="btn btn-secondary" onclick="cancelShx(\'' + esc(x.exchange_id) + '\')">取消申請</button></div>' : '') + '</div>';
+    }).join('') : '<div class="card" style="text-align:center;color:#999">還沒有換班申請</div>';
+  } catch (e) { box.innerHTML = ''; }
+}
+async function cancelShx(id) {
+  if (!confirm('確定取消這筆換班申請？')) return;
+  const r = await viewCall('shxCancel', {exchange_id: id});
+  if (r.error) toast(r.error); else toast('已取消');
+  loadMyShx();
+}
+function shxCard(x) {
+  const id = esc(x.exchange_id), c = x.check || {};
+  const d = mdOf(x.date_a) + (x.date_b !== x.date_a ? ' ↔ ' + mdOf(x.date_b) : '');
+  return '<div class="card"><div style="font-size:15px;font-weight:600">' + esc(x.name_a) + ' ↔ ' + esc(x.name_b) + '　' + esc(d) + '</div>' +
+    (x.reason ? '<div style="font-size:13px;color:#444;margin-top:4px">原因：' + esc(x.reason) + '</div>' : '') +
+    (c.error ? '<div style="font-size:13px;color:#d9534f;margin-top:6px">現在已經不能換：' + esc(c.error) + '（請拒絕）</div>'
+      : '<div style="font-size:13px;color:#444;margin-top:6px">核准後：<br>' + (c.lines || []).map(esc).join('<br>') + '</div>') +
+    '<div class="btn-row">' + (c.error ? '' : '<button class="btn btn-primary" onclick="doReviewShx(\'' + id + '\',\'approve\')">核准並改班表</button>') +
+    '<button class="btn btn-secondary" onclick="doReviewShx(\'' + id + '\',\'reject\')">拒絕</button></div></div>';
+}
+async function doReviewShx(id, decision) {
+  let note = '';
+  if (decision === 'reject') { note = prompt('拒絕原因（選填）') || ''; }
+  else if (!confirm('核准後班表會直接更新，確定？')) return;
+  const r = await viewCall('shxReview', {exchange_id: id, decision, note});
+  if (r.error) toast(r.error); else toast(decision === 'approve' ? '已核准，班表已更新' : '已拒絕');
+  renderReview();
 }
 
 // ─ 員工名單快取（代班人選單、負責人切換查看出勤）─
