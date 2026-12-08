@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：app.html　｜　放在 GitHub Pages：mountaintown-liff（畫面左下角的小字就是這裡的版本）
+ v2.35.0  2026-12-08 16:05  首頁選單整併（12 格→8 格）：「打卡」合併補卡（補卡按鈕展開申請表，下方分頁「打卡紀錄（近 14 天＋班表時間）／補卡申請」）；「班表」合併全員班表與班表出勤（分頁「全員班表／我的班表」，我的班表統計加遲到、早退次數與分鐘）；「請假換班」先選請假或換班；拿掉「獎金進度」
  v2.34.0  2026-12-08 15:10  換班申請：員工選對象與日期（同天對調或不同天對調）→ 負責人在「審核」核准後直接改班表，雙方 LINE 通知
  v2.33.2  2026-12-08 12:10  異常清單：遲到、早退取消 10／20 分鐘門檻，並在上方列出每人當月遲到、早退次數與分鐘合計
  v2.33.1  2026-12-04 17:12  全員班表今天那一列底色再淺（#fffdf3）；國定假日的紅色改淺（#d9534f），班表與出勤、劃假頁一起改
@@ -223,15 +224,11 @@ input[type="date"].input,input[type="time"].input{-webkit-appearance:none;appear
     <div class="hwcard" id="hwBanner" style="display:none" onclick="openHoliday()"></div>
     <div class="hwcard" id="otBanner" style="display:none" onclick="openOvertime()"></div>
     <div class="menu-grid">
-      <div class="menu-item" onclick="show('sClock')"><div class="menu-icon">✔️</div><div class="menu-name">打卡</div><div class="menu-sub">上班 / 下班</div></div>
-      <div class="menu-item" onclick="loadAttendance()"><div class="menu-icon">📋</div><div class="menu-name">班表與出勤</div><div class="menu-sub">排班、打卡、請假</div></div>
-      <div class="menu-item" onclick="openAllSchedule()"><div class="menu-icon">🗓️</div><div class="menu-name">全員班表</div><div class="menu-sub">查看所有人排班</div></div>
-      <div class="menu-item" onclick="openLeave()"><div class="menu-icon">📝</div><div class="menu-name">申請假期</div><div class="menu-sub">特休/事假/病假</div></div>
-      <div class="menu-item" onclick="openShx()"><div class="menu-icon">🔁</div><div class="menu-name">換班申請</div><div class="menu-sub">和同事互換班</div></div>
-      <div class="menu-item" onclick="openMakeup()"><div class="menu-icon">🔫</div><div class="menu-name">補打卡</div><div class="menu-sub">忘記打卡補申請</div></div>
+      <div class="menu-item" onclick="show('sClock')"><div class="menu-icon">✔️</div><div class="menu-name">打卡</div><div class="menu-sub">上下班、補卡</div></div>
+      <div class="menu-item" onclick="openSched()"><div class="menu-icon">🗓️</div><div class="menu-name">班表</div><div class="menu-sub">全員班表、我的出勤</div></div>
+      <div class="menu-item" onclick="openReq()"><div class="menu-icon">📝</div><div class="menu-name">請假換班</div><div class="menu-sub">請假、和同事換班</div></div>
+      <div class="menu-item" onclick="openWish()"><div class="menu-icon">✍️</div><div class="menu-name">劃假</div><div class="menu-sub">下兩週例假、可上班日</div></div>
       <div class="menu-item" id="menuHoliday" style="display:none" onclick="openHoliday()"><div class="menu-icon">🎌</div><div class="menu-name">國定假日</div><div class="menu-sub">調移、補休／領薪</div></div>
-      <div class="menu-item" onclick="openWish()"><div class="menu-icon">🗓️</div><div class="menu-name">劃假</div><div class="menu-sub">下兩週例假、可上班日</div></div>
-      <div class="menu-item soon" onclick="soon()"><div class="menu-icon">🎯</div><div class="menu-name">獎金進度</div><div class="menu-sub">即將開放</div></div>
       <div class="menu-item" onclick="openProfile()"><div class="menu-icon">💰</div><div class="menu-name">薪資休假</div><div class="menu-sub">薪資單、休假統計</div></div>
       <div class="menu-item" id="menuReview" style="display:none" onclick="openReview()"><div class="menu-icon">🗂️</div><div class="menu-name">審核</div><div class="menu-sub">待審核、已審核</div></div>
       <div class="menu-item" id="menuAnomaly" style="display:none" onclick="openAnomalies()"><div class="menu-icon">🔎</div><div class="menu-name">異常清單</div><div class="menu-sub">月底核對</div></div>
@@ -254,13 +251,38 @@ input[type="date"].input,input[type="time"].input{-webkit-appearance:none;appear
     <button class="btn btn-secondary" id="btnOut" onclick="doClock('out')" disabled>下班打卡</button>
     <button class="btn btn-secondary" id="btnUndo" style="display:none;background:#fff;border:1px dashed #BE5A34;color:#BE5A34" onclick="undoPunch()"></button>
     <div class="hint" id="undoHint" style="display:none;text-align:center"></div>
+    <button class="btn btn-secondary" id="btnMkToggle" onclick="toggleMk()">＋ 補卡</button>
+    <div class="card" id="mkBox" style="display:none">
+      <div style="font-weight:600;margin-bottom:8px">補卡申請</div>
+      <div class="form-group"><label class="label">日期（可補 14 天內）</label><input type="date" class="input" id="mkDate"></div>
+      <div class="form-group"><label class="label">補打上班時間（如有）</label><div class="time24" data-for="mkIn"></div><input type="hidden" id="mkIn"></div>
+      <div class="form-group"><label class="label">補打下班時間（如有）</label><div class="time24" data-for="mkOut"></div><input type="hidden" id="mkOut"></div>
+      <div class="form-group"><label class="label">原因（必填）</label><input type="text" class="input" id="mkReason" maxlength="200" placeholder="例：忘記打下班卡"></div>
+      <button class="btn btn-primary" id="btnMk" onclick="submitMakeup()">送出申請</button>
+      <div class="hint">送出後由負責人審核，核准或拒絕都會用 LINE 通知您。</div>
+    </div>
+    <div class="tabs" style="margin-top:12px"><button id="ckTabR" class="on" onclick="setCkTab('rec')">打卡紀錄</button><button id="ckTabM" onclick="setCkTab('mk')">補卡申請</button></div>
+    <div class="card" id="ckRec"></div>
+    <div class="card" id="mkList" style="display:none"></div>
   </div>
 </div>
 
-<!-- Attendance -->
-<div class="screen" id="sAtt">
-  <div class="header"><div class="header-wrap"><button class="back" onclick="show('sMenu')">‹</button><div class="header-title">班表與出勤</div></div></div>
+<!-- Schedule（全員班表＋我的班表）-->
+<div class="screen" id="sSched">
+  <div class="header"><div class="header-wrap"><button class="back" onclick="show('sMenu')">‹</button><div class="header-title">班表</div></div></div>
   <div class="content">
+    <div class="tabs"><button id="schTabA" class="on" onclick="setSchTab('all')">全員班表</button><button id="schTabM" onclick="setSchTab('mine')">我的班表</button></div>
+    <div id="schAll">
+    <div class="month-nav">
+      <button onclick="shiftAllMonth(-1)">‹</button>
+      <div id="allSchedMonth" style="font-weight:600"></div>
+      <button onclick="shiftAllMonth(1)">›</button>
+    </div>
+    <div class="card" style="padding:0;overflow:hidden">
+      <div class="grid-wrap"><div id="allSchedGrid"></div></div>
+    </div>
+  </div>
+    <div id="schMine" style="display:none">
     <div class="form-group" id="attWhoBox" style="display:none"><select class="select" id="attWho" onchange="renderAtt()"></select>
       <button class="mini" id="btnAllHours" style="margin-top:6px;display:none" onclick="showAllHours()">全員本月工時</button></div>
     <div class="month-nav">
@@ -271,43 +293,16 @@ input[type="date"].input,input[type="time"].input{-webkit-appearance:none;appear
     <div id="attSummary" class="card"></div>
     <div id="attList" class="card"></div>
   </div>
-</div>
-
-<!-- All-staff schedule -->
-<div class="screen" id="sAllSched">
-  <div class="header"><div class="header-wrap"><button class="back" onclick="show('sMenu')">‹</button><div class="header-title">全員班表</div></div></div>
-  <div class="content">
-    <div class="month-nav">
-      <button onclick="shiftAllMonth(-1)">‹</button>
-      <div id="allSchedMonth" style="font-weight:600"></div>
-      <button onclick="shiftAllMonth(1)">›</button>
-    </div>
-    <div class="card" style="padding:0;overflow:hidden">
-      <div class="grid-wrap"><div id="allSchedGrid"></div></div>
-    </div>
-  </div>
-</div>
-
-<!-- Makeup -->
-<div class="screen" id="sMakeup">
-  <div class="header"><div class="header-wrap"><button class="back" onclick="show('sMenu')">‹</button><div class="header-title">補打卡申請</div></div></div>
-  <div class="content">
-    <div class="card">
-      <div class="form-group"><label class="label">日期（可補 14 天內）</label><input type="date" class="input" id="mkDate"></div>
-      <div class="form-group"><label class="label">補打上班時間（如有）</label><div class="time24" data-for="mkIn"></div><input type="hidden" id="mkIn"></div>
-      <div class="form-group"><label class="label">補打下班時間（如有）</label><div class="time24" data-for="mkOut"></div><input type="hidden" id="mkOut"></div>
-      <div class="form-group"><label class="label">原因（必填）</label><input type="text" class="input" id="mkReason" maxlength="200" placeholder="例：忘記打下班卡"></div>
-      <button class="btn btn-primary" id="btnMk" onclick="submitMakeup()">送出申請</button>
-      <div class="hint">送出後由負責人審核，核准或拒絕都會用 LINE 通知您。</div>
-    </div>
-    <div class="card" id="mkList"></div>
   </div>
 </div>
 
 <!-- Leave -->
 <div class="screen" id="sLeave">
-  <div class="header"><div class="header-wrap"><button class="back" onclick="show('sMenu')">‹</button><div class="header-title">申請假期</div></div></div>
+  <div class="header"><div class="header-wrap"><button class="back" onclick="show('sMenu')">‹</button><div class="header-title">請假換班</div></div></div>
   <div class="content">
+    <div class="tabs"><button id="rqTabL" onclick="setReqTab('leave')">請假</button><button id="rqTabS" onclick="setReqTab('shx')">換班</button></div>
+    <div id="rqHint" class="hint" style="text-align:center;margin:12px 0">請先選擇要請假還是換班</div>
+    <div id="rqLeave" style="display:none">
     <div class="card" id="lvBal"></div>
     <div class="card">
       <div class="form-group"><label class="label">假別</label>
@@ -343,13 +338,8 @@ input[type="date"].input,input[type="time"].input{-webkit-appearance:none;appear
       <div class="hint" id="lvHint">只能在有排班的日子請假，沒排班的日子會自動略過。送出後由負責人審核，結果會用 LINE 通知您。特休的請假時間必須是 30 分鐘的倍數（例如 1 小時、1.5 小時）。</div>
     </div>
     <div class="card" id="lvList"></div>
-  </div>
-</div>
-
-<!-- Shift exchange -->
-<div class="screen" id="sShx">
-  <div class="header"><div class="header-wrap"><button class="back" onclick="show('sMenu')">‹</button><div class="header-title">換班申請</div></div></div>
-  <div class="content">
+    </div>
+    <div id="rqShx" style="display:none">
     <div class="card">
       <div class="form-group"><label class="label">和誰換班</label><select class="input" id="shxPartner" onchange="shxPreview()"></select></div>
       <div class="form-group"><label class="label">我要換出去的班（我那天有班）</label><input type="date" class="input" id="shxA" onchange="shxPreview()"></div>
@@ -362,6 +352,7 @@ input[type="date"].input,input[type="time"].input{-webkit-appearance:none;appear
     </div>
     <div class="hint" style="margin:6px 4px">我的換班申請（近 90 天）</div>
     <div id="shxList"></div>
+  </div>
   </div>
 </div>
 
@@ -433,7 +424,7 @@ input[type="date"].input,input[type="time"].input{-webkit-appearance:none;appear
 </div>
 
 <div class="toast" id="toast"></div>
-<div style="position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) - 10px);left:30px;font-size:9px;color:#ccc;pointer-events:none;z-index:10000">v2.34.0</div>
+<div style="position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) - 10px);left:30px;font-size:9px;color:#ccc;pointer-events:none;z-index:10000">v2.35.0</div>
 
 <script>
 const LIFF_ID = '2011700774-SyRPvpY4';
@@ -896,6 +887,67 @@ async function loadClock() {
     applyButtons(r.state);
     showUndo(r.undo);
   } catch (e) { st.innerHTML = '<span class="badge warn">' + esc(e.message || e) + '</span>'; }
+  renderCkTab();
+}
+
+// ─ 打卡頁下方：打卡紀錄（近 14 天，含班表時間）／補卡申請，兩個分頁 ─
+let ckTab = 'rec', ckSeq = 0;
+function setCkTab(t) { ckTab = t; renderCkTab(); }
+function renderCkTab() {
+  document.getElementById('ckTabR').className = ckTab === 'rec' ? 'on' : '';
+  document.getElementById('ckTabM').className = ckTab === 'mk' ? 'on' : '';
+  document.getElementById('ckRec').style.display = ckTab === 'rec' ? '' : 'none';
+  document.getElementById('mkList').style.display = ckTab === 'mk' ? '' : 'none';
+  if (ckTab === 'rec') loadCkRec(); else loadMyMakeups();
+}
+function toggleMk(force) {
+  const box = document.getElementById('mkBox'), open = force !== undefined ? force : box.style.display === 'none';
+  box.style.display = open ? '' : 'none';
+  document.getElementById('btnMkToggle').textContent = open ? '－ 收起補卡' : '＋ 補卡';
+  if (open) {
+    const today = taipeiToday(), el = document.getElementById('mkDate');
+    el.max = today; el.min = addDays(today, -14);
+    if (!el.value) el.value = today;
+  }
+}
+function mkFor(d) {            // 打卡紀錄某天按「補卡」：展開補卡並帶入日期
+  toggleMk(true);
+  document.getElementById('mkDate').value = d;
+  document.getElementById('mkBox').scrollIntoView({behavior: 'smooth', block: 'start'});
+}
+async function loadCkRec() {
+  const box = document.getElementById('ckRec'), seq = ++ckSeq;
+  box.innerHTML = '<div style="text-align:center"><div class="spinner" style="margin:8px auto"></div></div>';
+  try {
+    const today = taipeiToday(), from = addDays(today, -13);
+    const months = [today.slice(0, 7)]; if (from.slice(0, 7) !== months[0]) months.unshift(from.slice(0, 7));
+    const rs = await Promise.all(months.map(ym => viewCall('myMonthView', {year: Number(ym.slice(0, 4)), month: Number(ym.slice(5, 7))})));
+    if (seq !== ckSeq) return;
+    const bad = rs.find(r => r.error); if (bad) { box.textContent = bad.error; return; }
+    const recBy = {}, lvBy = {}, dayBy = {};
+    rs.forEach(r => {
+      (r.records || []).forEach(x => { (recBy[x.work_date] = recBy[x.work_date] || []).push(x); });
+      (r.leaves || []).forEach(x => { (lvBy[x.work_date] = lvBy[x.work_date] || []).push(x); });
+      (r.days || []).forEach(x => { dayBy[x.date] = x; });
+    });
+    const rows = [];
+    for (let d = today; d >= from; d = addDays(d, -1)) {
+      const sd = dayBy[d], sh = sd && sd.shift, recs = (recBy[d] || []).slice().sort((a, b) => a.punch_time < b.punch_time ? -1 : 1);
+      const sched = sh ? (sh.cover ? '代班 ' : '') + (sh.start && sh.end ? sh.start + '–' + sh.end : sh.code === '活' ? '活動（時間不固定）' : '有班')
+        : (sd && sd.leave ? sd.leave.label : '沒有排班');
+      const punches = recs.length ? recs.map(x => TYPE_TXT[x.punch_type] + ' ' + fmt(x.punch_time) + (x.makeup_request_id ? '（補）' : '')).join('、') : '';
+      const lvs = (lvBy[d] || []).map(l => lvName(l.leave_type) + ' ' + fmt(l.start_datetime) + '–' + fmt(l.end_datetime)).join('、');
+      const open = recs.length && recs[recs.length - 1].punch_type === 'in';
+      const tag = !recs.length ? (sh && d < today && !lvs ? '<span class="badge gray">無打卡</span>' : '')
+        : open ? (d === today ? '<span class="badge blue">上班中</span>' : '<span class="badge warn">未下班</span>') : '<span class="badge ok">✓</span>';
+      rows.push('<div class="list-item"' + (d === today ? ' style="background:#fffdf3"' : '') + '><div style="flex:1"><div style="font-size:13px;font-weight:500">' +
+        esc(d.slice(5)) + ' <span style="font-size:11px;color:#999">週' + dowOf(d) + '</span>　<span style="font-weight:400;color:#555">班表 ' + esc(sched) + '</span></div>' +
+        (punches ? '<div style="font-size:12px;color:#666">打卡 ' + esc(punches) + '</div>' : '') +
+        (lvs ? '<div style="font-size:12px;color:#d32f2f">' + esc(lvs) + '</div>' : '') + '</div>' +
+        '<div style="text-align:right">' + tag + '<div><button class="mini" onclick="mkFor(\'' + d + '\')">補卡</button></div></div></div>');
+    }
+    box.innerHTML = '<div style="font-size:13px;color:#666;margin-bottom:6px">近 14 天打卡紀錄</div>' + rows.join('');
+  } catch (e) { if (seq === ckSeq) box.textContent = e.message || e; }
 }
 
 // 2027 起上班卡在上班時間前 10 分鐘才開放（後端 clock_punch 會擋；這裡只顯示開放時間，時間到自動重新讀取）
@@ -996,10 +1048,29 @@ async function doClock(type) {
 }
 
 // ─ 我的出勤 ─
+// ─ 班表（全員班表／我的班表兩個分頁）─
+let schTab = 'all', schMineReady = false;
+function openSched() {
+  schMineReady = false;
+  const p = taipeiToday().split('-');
+  allY = Number(p[0]); allM = Number(p[1]);
+  show('sSched');
+  setSchTab('all');
+}
+function setSchTab(t) {
+  schTab = t;
+  document.getElementById('schTabA').className = t === 'all' ? 'on' : '';
+  document.getElementById('schTabM').className = t === 'mine' ? 'on' : '';
+  document.getElementById('schAll').style.display = t === 'all' ? '' : 'none';
+  document.getElementById('schMine').style.display = t === 'mine' ? '' : 'none';
+  if (t === 'all') renderAllSchedule();
+  else if (!schMineReady) { schMineReady = true; loadAttendance(); }
+  else renderAtt();
+}
+function openAllSchedule() { openSched(); }
 async function loadAttendance() {
   const p = taipeiToday().split('-');
   attY = Number(p[0]); attM = Number(p[1]);
-  show('sAtt');
   const box = document.getElementById('attWhoBox');
   if (window.myRole === '負責人') {            // 只有負責人可以切換員工
     box.style.display = '';
@@ -1028,8 +1099,9 @@ async function renderAtt() {
   try {
     const who = document.getElementById('attWho'), params = {year: attY, month: attM};
     if (window.myRole === '負責人' && who && who.value && who.value !== window.myEmployeeId) params.employeeId = who.value;
-    const [r, hr] = await Promise.all([viewCall('myMonthView', params),
-      staffCall('monthHolidays', {year: attY, month: attM}).catch(() => ({}))]);
+    const [r, hr, le] = await Promise.all([viewCall('myMonthView', params),
+      staffCall('monthHolidays', {year: attY, month: attM}).catch(() => ({})),
+      staffCall('lateEarly', params).catch(() => null)]);
     if (seq !== attSeq) return;
     const holBy = {}; ((hr && hr.holidays) || []).forEach(h => { if (h.double_pay) holBy[h.date] = h.name; });                       // 已切換月份或人，丟掉舊結果
     if (r.error) { sum.textContent = r.error; return; }
@@ -1038,6 +1110,8 @@ async function renderAtt() {
     let leaveMin = 0;
     (r.leaves || []).forEach(x => { (leaveBy[x.work_date] = leaveBy[x.work_date] || []).push(x); leaveMin += Number(x.leave_minutes) || 0; });
     (r.days || []).forEach(x => { schedBy[x.date] = x; });
+    const leBy = {};             // 每天遲到、早退分鐘（規則同異常清單，從第 1 分鐘算、只算到昨天）
+    ((le && le.days) || []).forEach(x => { (leBy[x.date] = leBy[x.date] || {})[x.type] = x.min; });
 
     let total = 0, shiftDays = 0, rows = [];
     Array.from(new Set(Object.keys(byDate).concat(Object.keys(leaveBy), Object.keys(schedBy)))).sort().forEach(d => {
@@ -1082,6 +1156,8 @@ async function renderAtt() {
             : '<button class="mini" onclick="voidPunchBtn(\'' + esc(x.record_id) + '\',\'' + esc(lab) + '\')">作廢 ' + esc(lab) + '</button>';
         }).join('') + '</div>';
       }
+      if (leBy[d]) lines += '<div style="font-size:12px;color:#e07a00">' +
+        [leBy[d].late ? '遲到 ' + leBy[d].late + ' 分' : '', leBy[d].early ? '早退 ' + leBy[d].early + ' 分' : ''].filter(Boolean).join('、') + '</div>';
       lvs.forEach(l => {
         const whole = l.source === 'sheet' || fullLeave;
         lines += '<div style="font-size:12px;color:#d32f2f">' + esc(lvName(l.leave_type)) + ' ' +
@@ -1102,8 +1178,10 @@ async function renderAtt() {
       (hs ? '<div class="stat-row"><span>排班工時</span><span class="stat-val">' + (hs.sched_seconds / 3600).toFixed(1) + ' h</span></div>' : '') +
       '<div class="stat-row"><span>出勤天數</span><span class="stat-val">' + Object.keys(byDate).length + ' 天</span></div>' +
       '<div class="stat-row"><span>打卡總時數</span><span class="stat-val">' + total.toFixed(1) + ' h</span></div>' +
-      (leaveMin ? '<div class="stat-row"><span>已核准請假時數</span><span class="stat-val">' + fmtDur(leaveMin) + '</span></div>' : '') +
-      '<div style="font-size:11px;color:#999">' + (attY >= 2027 ? '打卡時數為上下班時間相加，一天超過 4 小時已扣 30 分鐘休息；實際以薪資單為準' : '打卡時數為上下班時間相加（2026 年不扣休息時間），實際以薪資單為準') + '</div>';
+      '<div class="stat-row"><span>請假時數</span><span class="stat-val">' + (leaveMin ? fmtDur(leaveMin) : '0') + '</span></div>' +
+      (le && !le.error ? '<div class="stat-row"><span>遲到</span><span class="stat-val">' + le.lateN + ' 次・' + le.lateMin + ' 分</span></div>' +
+        '<div class="stat-row"><span>早退</span><span class="stat-val">' + le.earlyN + ' 次・' + le.earlyMin + ' 分</span></div>' : '') +
+      '<div style="font-size:11px;color:#999">' + (le && !le.error ? '遲到、早退依班表從第 1 分鐘算，只算到昨天' + (attY < 2027 ? '；2026 年只顯示、不扣薪' : '') + '。' : '') + (attY >= 2027 ? '打卡時數為上下班時間相加，一天超過 4 小時已扣 30 分鐘休息；實際以薪資單為準' : '打卡時數為上下班時間相加（2026 年不扣休息時間），實際以薪資單為準') + '</div>';
     list.innerHTML = rows.length ? rows.join('') : '<div style="text-align:center;color:#999;padding:12px">這個月沒有排班、打卡或請假紀錄</div>';
     const t = document.getElementById('attToday');
     if (t && attY + '-' + (attM < 10 ? '0' : '') + attM === today.slice(0, 7)) t.scrollIntoView({block: 'center'});
@@ -1358,13 +1436,7 @@ const STATUS_TAG = {
 };
 
 // ─ 補打卡（員工）─
-function openMakeup() {
-  const today = taipeiToday(), el = document.getElementById('mkDate');
-  el.max = today; el.min = addDays(today, -14);
-  if (!el.value) el.value = today;
-  show('sMakeup');
-  loadMyMakeups();
-}
+function openMakeup() { show('sClock'); toggleMk(true); }
 
 async function submitMakeup() {
   const date = document.getElementById('mkDate').value;
@@ -1382,7 +1454,7 @@ async function submitMakeup() {
       toast('✅ 已送出，等待負責人審核');
       setTime24('mkIn', ''); setTime24('mkOut', '');
       document.getElementById('mkReason').value = '';
-      loadMyMakeups();
+      toggleMk(false); setCkTab('mk');
     }
   } catch (e) { toast('❌ ' + (e.message || e), 4500); }
   btn.disabled = false; btn.textContent = '送出申請';
@@ -1599,7 +1671,7 @@ async function openLeave() {
   d.min = addDays(today, -14); d.max = addDays(today, 60);
   e.min = d.min; e.max = addDays(today, 60);
   if (!d.value) d.value = today;
-  show('sLeave');
+  if (rqTab !== 'leave') { show('sLeave'); setReqTab('leave'); return; }
   onLvTypeChange();
   const cSel = document.getElementById('lvCovering');
   cSel.innerHTML = '<option value="">無</option>';
@@ -1848,8 +1920,27 @@ async function renderAnomalies() {
 }
 
 // ─ 換班互換 ─
+// ─ 請假換班（先選請假或換班）─
+let rqTab = '';
+function openReq() {
+  rqTab = '';
+  ['rqTabL', 'rqTabS'].forEach(id => document.getElementById(id).className = '');
+  document.getElementById('rqLeave').style.display = 'none';
+  document.getElementById('rqShx').style.display = 'none';
+  document.getElementById('rqHint').style.display = '';
+  show('sLeave');
+}
+function setReqTab(t) {
+  rqTab = t;
+  document.getElementById('rqTabL').className = t === 'leave' ? 'on' : '';
+  document.getElementById('rqTabS').className = t === 'shx' ? 'on' : '';
+  document.getElementById('rqLeave').style.display = t === 'leave' ? '' : 'none';
+  document.getElementById('rqShx').style.display = t === 'shx' ? '' : 'none';
+  document.getElementById('rqHint').style.display = 'none';
+  if (t === 'leave') openLeave(); else openShx();
+}
 async function openShx() {
-  show('sShx');
+  if (rqTab !== 'shx') { show('sLeave'); setReqTab('shx'); return; }
   document.getElementById('shxA').value = ''; document.getElementById('shxB').value = '';
   document.getElementById('shxReason').value = ''; document.getElementById('shxPrev').textContent = '';
   const sel = document.getElementById('shxPartner'), list = await ensureEmpList();
@@ -1928,12 +2019,6 @@ let schedEmpList = null;
 
 // ─ 全員班表 ─
 let allY = 0, allM = 0;
-function openAllSchedule() {
-  const p = taipeiToday().split('-');
-  allY = Number(p[0]); allM = Number(p[1]);
-  show('sAllSched');
-  renderAllSchedule();
-}
 function shiftAllMonth(d) { [allY, allM] = addMonth(allY, allM, d); renderAllSchedule(); }
 const POS_ICON = {領班: '☆', 吧台: 'Θ', 外場: '☺︎'};  // ︎：強制文字樣式，不要變成彩色表情符號
 function verticalName(name) {
