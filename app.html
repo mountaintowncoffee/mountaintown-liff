@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：app.html　｜　放在 GitHub Pages：mountaintown-liff（畫面左下角的小字就是這裡的版本）
+ v2.33.2  2026-12-08 12:10  異常清單：遲到、早退取消 10／20 分鐘門檻，並在上方列出每人當月遲到、早退次數與分鐘合計
  v2.33.1  2026-12-04 17:12  全員班表今天那一列底色再淺（#fffdf3）；國定假日的紅色改淺（#d9534f），班表與出勤、劃假頁一起改
  v2.33.0  2026-12-03 23:55  全員改走新系統（VIEW_FN 'all'：個人資料、綁定、班表與出勤、補打卡、審核、作廢、異常清單都由 Supabase staff 處理）；拿掉電腦登入的診斷畫面與記錄程式（保留本頁換取憑證與防止重複跳轉），登入失敗只顯示「再試一次」
  v2.32.1  2026-12-03 23:38  全員班表：今天那一列底色改更淺、日期格不再加框（保留粗體）；國定假日改淡紅底深紅字；班表與出勤、劃假頁的國定假日標示也改紅色系
@@ -411,7 +412,7 @@ input[type="date"].input,input[type="time"].input{-webkit-appearance:none;appear
 </div>
 
 <div class="toast" id="toast"></div>
-<div style="position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) - 10px);left:30px;font-size:9px;color:#ccc;pointer-events:none;z-index:10000">v2.33.1</div>
+<div style="position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) - 10px);left:30px;font-size:9px;color:#ccc;pointer-events:none;z-index:10000">v2.33.2</div>
 
 <script>
 const LIFF_ID = '2011700774-SyRPvpY4';
@@ -1809,6 +1810,10 @@ async function renderAnomalies() {
         : '這個月還沒有可判斷的日期') + '</div>';
     if (r.noSchedule) s += '<div style="font-size:13px;color:#e65100;margin-top:6px">⚠️ 這個月還沒有班表，無法判斷排班相關的異常</div>';
     if (r.pendingCount) s += '<div style="font-size:13px;color:#e65100;margin-top:6px">⚠️ 有 ' + r.pendingCount + ' 筆待審核，結算前請先到「審核」處理</div>';
+    if (r.summary && r.summary.length) {
+      s += '<div style="margin-top:8px;font-size:13px"><div style="font-weight:600;margin-bottom:2px">每人遲到、早退合計（所有分鐘，沒有門檻）</div>' +
+        r.summary.map(x => '<div class="stat-row"><span>' + esc(x.name) + '</span><span>遲到 ' + x.lateN + ' 次 ' + x.lateMin + ' 分　早退 ' + x.earlyN + ' 次 ' + x.earlyMin + ' 分</span></div>').join('') + '</div>';
+    }
     sum.innerHTML = s;
     if (!r.groups.length) { list.innerHTML = '<div class="card" style="text-align:center;color:#999">沒有異常 🎉</div>'; return; }
     list.innerHTML = r.groups.map(g =>
