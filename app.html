@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：app.html　｜　放在 GitHub Pages：mountaintown-liff（畫面左下角的小字就是這裡的版本）
+ v2.37.0  2026-12-12 07:10  「薪資休假」加上本月日營業額獎金（2027 起；當天關帳、所有人打卡完成後才顯示金額，可切換上個月）
  v2.36.0  2026-12-12 06:30  換班第二版：對方要先在「請假換班 → 換班」按同意，才送負責人審核；送出、同意、核准都會自動檢查連續上班天數與工時（不符合會擋），正職休息日變少會在審核卡片提醒
  v2.35.0  2026-12-08 16:05  首頁選單整併（12 格→8 格）：「打卡」合併補卡（補卡按鈕展開申請表，下方分頁「打卡紀錄（近 14 天＋班表時間）／補卡申請」）；「班表」合併全員班表與班表出勤（分頁「全員班表／我的班表」，我的班表統計加遲到、早退次數與分鐘）；「請假換班」先選請假或換班；拿掉「獎金進度」
  v2.34.0  2026-12-08 15:10  換班申請：員工選對象與日期（同天對調或不同天對調）→ 負責人在「審核」核准後直接改班表，雙方 LINE 通知
@@ -425,7 +426,7 @@ input[type="date"].input,input[type="time"].input{-webkit-appearance:none;appear
 </div>
 
 <div class="toast" id="toast"></div>
-<div style="position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) - 10px);left:30px;font-size:9px;color:#ccc;pointer-events:none;z-index:10000">v2.36.0</div>
+<div style="position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) - 10px);left:30px;font-size:9px;color:#ccc;pointer-events:none;z-index:10000">v2.37.0</div>
 
 <script>
 const LIFF_ID = '2011700774-SyRPvpY4';
@@ -539,6 +540,31 @@ async function openProfile(empId) {
   } catch (e) { box.innerHTML = '<div class="card" style="color:#c62828;font-size:14px">' + esc(e.message || e) + '</div>'; }
 }
 
+// 日營業額獎金（2027 起）：只顯示已算好的天；還在等關帳或打卡的天顯示「計算中」
+function ymOf(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); }
+let bonusMonth = ymOf(new Date());
+async function loadBonus(m) {
+  bonusMonth = m;
+  const box = document.getElementById('profBonus');
+  if (!box) return;
+  if (m < '2027-01') { box.style.display = 'none'; return; }
+  try {
+    const r = await viewCall('bonusMy', {month: m});
+    if (r.error) { box.style.display = 'none'; return; }
+    const [y, mm] = m.split('-').map(Number), prev = ymOf(new Date(y, mm - 2, 1)), next = ymOf(new Date(y, mm, 1));
+    const rows = (r.days || []).map(d => d.status === '已算好'
+      ? '<div class="stat-row"><span style="color:#666">' + esc(mdOf(d.date)) + (d.holiday ? '（假日）' : '') + '</span><span>' +
+          (d.amount > 0 ? '第 ' + d.level + ' 級　' + d.hours + ' 小時　<b>' + d.amount + '</b> 元' : '<span style="color:#999">未達門檻</span>') + '</span></div>'
+      : '<div class="stat-row"><span style="color:#666">' + esc(mdOf(d.date)) + '</span><span style="color:#999">計算中（' + (d.status === '待關帳' ? '還沒關帳' : '打卡還沒齊') + '）</span></div>').join('');
+    box.innerHTML = '<div class="ps-h"><span>日營業額獎金　' + esc(m) + '</span><span><b>' + (r.total || 0) + '</b> 元</span></div>' +
+      (rows || '<div style="color:#999;font-size:14px">這個月還沒有資料</div>') +
+      '<div class="btn-row">' + (prev >= '2027-01' ? '<button class="btn btn-secondary" onclick="loadBonus(\'' + prev + '\')">‹ 上個月</button>' : '') +
+      (next <= ymOf(new Date()) ? '<button class="btn btn-secondary" onclick="loadBonus(\'' + next + '\')">下個月 ›</button>' : '') + '</div>' +
+      '<div class="hint">當天關帳、所有人打卡完成後才會算出金額；之後補卡、請假或加班核准，會自動重算。實際金額以薪資單為準。</div>';
+    box.style.display = '';
+  } catch (e) { box.style.display = 'none'; }
+}
+
 function toggleLeaveType(t) {
   PROF_TYPES_OPEN[t] = !PROF_TYPES_OPEN[t];
   renderProfile();
@@ -557,6 +583,7 @@ function renderProfile() {
     '<div class="stat-row"><span style="color:#666">身分</span><span>' + esc(p.employment_type) + '</span></div>' +
     '<div class="stat-row"><span style="color:#666">到職日</span><span>' + (p.hire_date ? esc(slashDate(p.hire_date)) : '—') + '</span></div>' +
     '<div class="stat-row" style="margin-bottom:0"><span style="color:#666">年資</span><span>' + esc(p.seniority) + '</span></div></div>';
+  if (p.employee_id === window.myEmployeeId && window.myRole !== '負責人') { html += '<div class="card" id="profBonus" style="display:none"></div>'; setTimeout(() => loadBonus(bonusMonth), 0); }
 
   // 休假統計
   html += '<div class="card"><div class="ps-h"><span>休假統計</span></div>';
