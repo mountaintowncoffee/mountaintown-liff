@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：app.html　｜　放在 GitHub Pages：mountaintown-liff（畫面左下角的小字就是這裡的版本）
+ v2.37.1  2026-12-12 13:55  薪資單「確認無誤」「提出異議」改走 Supabase（staff myConfirm／myDispute），畫面不變
  v2.37.0  2026-12-12 07:10  「薪資休假」加上本月日營業額獎金（2027 起；當天關帳、所有人打卡完成後才顯示金額，可切換上個月）
  v2.36.0  2026-12-12 06:30  換班第二版：對方要先在「請假換班 → 換班」按同意，才送負責人審核；送出、同意、核准都會自動檢查連續上班天數與工時（不符合會擋），正職休息日變少會在審核卡片提醒
  v2.35.0  2026-12-08 16:05  首頁選單整併（12 格→8 格）：「打卡」合併補卡（補卡按鈕展開申請表，下方分頁「打卡紀錄（近 14 天＋班表時間）／補卡申請」）；「班表」合併全員班表與班表出勤（分頁「全員班表／我的班表」，我的班表統計加遲到、早退次數與分鐘）；「請假換班」先選請假或換班；拿掉「獎金進度」
@@ -426,7 +427,7 @@ input[type="date"].input,input[type="time"].input{-webkit-appearance:none;appear
 </div>
 
 <div class="toast" id="toast"></div>
-<div style="position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) - 10px);left:30px;font-size:9px;color:#ccc;pointer-events:none;z-index:10000">v2.37.0</div>
+<div style="position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) - 10px);left:30px;font-size:9px;color:#ccc;pointer-events:none;z-index:10000">v2.37.1</div>
 
 <script>
 const LIFF_ID = '2011700774-SyRPvpY4';
@@ -726,7 +727,7 @@ async function confirmPayslip() {
   const btn = document.getElementById('btnPsOk');
   btn.disabled = true; btn.textContent = '送出中...';
   try {
-    const r = await payCall('my_confirm', {payslip_id: paySlip.payslip_id});
+    const r = await staffCall('myConfirm', {payslip_id: paySlip.payslip_id});
     if (r.error) throw new Error(r.error);
     toast('✅ 已確認');
     openPayslip(paySlip.payslip_id);
@@ -753,7 +754,7 @@ async function submitDispute() {
   const b = document.getElementById('btnDp');
   b.disabled = true; b.textContent = '送出中...';
   try {
-    const r = await payCall('my_dispute', {payslip_id: paySlip.payslip_id, items, content});
+    const r = await staffCall('myDispute', {payslip_id: paySlip.payslip_id, items, content});
     if (r.error) throw new Error(r.error);
     toast('✅ 已送出，負責人會盡快處理');
     openPayslip(paySlip.payslip_id);
