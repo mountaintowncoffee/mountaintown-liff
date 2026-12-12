@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：app.html　｜　放在 GitHub Pages：mountaintown-liff（畫面左下角的小字就是這裡的版本）
+ v2.37.2  2026-12-12 13:35  日營業額獎金每天多顯示當天營業額與門檻（負責人 12/12 決定）
  v2.37.1  2026-12-12 13:55  薪資單「確認無誤」「提出異議」改走 Supabase（staff myConfirm／myDispute），畫面不變
  v2.37.0  2026-12-12 07:10  「薪資休假」加上本月日營業額獎金（2027 起；當天關帳、所有人打卡完成後才顯示金額，可切換上個月）
  v2.36.0  2026-12-12 06:30  換班第二版：對方要先在「請假換班 → 換班」按同意，才送負責人審核；送出、同意、核准都會自動檢查連續上班天數與工時（不符合會擋），正職休息日變少會在審核卡片提醒
@@ -427,7 +428,7 @@ input[type="date"].input,input[type="time"].input{-webkit-appearance:none;appear
 </div>
 
 <div class="toast" id="toast"></div>
-<div style="position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) - 10px);left:30px;font-size:9px;color:#ccc;pointer-events:none;z-index:10000">v2.37.1</div>
+<div style="position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) - 10px);left:30px;font-size:9px;color:#ccc;pointer-events:none;z-index:10000">v2.37.2</div>
 
 <script>
 const LIFF_ID = '2011700774-SyRPvpY4';
@@ -555,7 +556,8 @@ async function loadBonus(m) {
     const [y, mm] = m.split('-').map(Number), prev = ymOf(new Date(y, mm - 2, 1)), next = ymOf(new Date(y, mm, 1));
     const rows = (r.days || []).map(d => d.status === '已算好'
       ? '<div class="stat-row"><span style="color:#666">' + esc(mdOf(d.date)) + (d.holiday ? '（假日）' : '') + '</span><span>' +
-          (d.amount > 0 ? '第 ' + d.level + ' 級　' + d.hours + ' 小時　<b>' + d.amount + '</b> 元' : '<span style="color:#999">未達門檻</span>') + '</span></div>'
+          (d.amount > 0 ? '第 ' + d.level + ' 級　' + d.hours + ' 小時　<b>' + d.amount + '</b> 元' : '<span style="color:#999">未達門檻</span>') + '</span></div>' +
+          (d.revenue != null ? '<div style="font-size:12px;color:#999;margin:-4px 0 6px;text-align:right">營業額 ' + Number(d.revenue).toLocaleString() + '／門檻 ' + Number(d.threshold).toLocaleString() + '</div>' : '')
       : '<div class="stat-row"><span style="color:#666">' + esc(mdOf(d.date)) + '</span><span style="color:#999">計算中（' + (d.status === '待關帳' ? '還沒關帳' : '打卡還沒齊') + '）</span></div>').join('');
     box.innerHTML = '<div class="ps-h"><span>日營業額獎金　' + esc(m) + '</span><span><b>' + (r.total || 0) + '</b> 元</span></div>' +
       (rows || '<div style="color:#999;font-size:14px">這個月還沒有資料</div>') +
