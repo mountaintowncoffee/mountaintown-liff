@@ -2,6 +2,8 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：app.html　｜　放在 GitHub Pages：mountaintown-liff（畫面左下角的小字就是這裡的版本）
+ v2.40.0  2026-12-18 03:00  負責人 12/18「可以寫」：首頁的「我的帳號」卡片改成標題列右上角的人形按鈕，點進去是「我的帳號」頁；
+                             打卡時告訴 clock 是否在 LINE 裡（記錄打卡方式）；負責人在「班表 → 我的班表」看員工時，每筆打卡顯示地點與打卡方式（例如 LINE・iPhone）
  v2.39.0  2026-12-18 01:50  Google 登入（負責人 12/18「可以寫」）：首頁下方「我的帳號」可綁定 Google 帳號（在 LINE 裡按會跳到手機瀏覽器完成，Google 不允許在 LINE 裡登入）、
                              解除綁定、登出所有裝置；在 LINE 外面打開時可選「用 LINE 登入」或「用 Google 登入」，Google 登入 30 天有效、登入時 LINE 通知本人
  v2.38.0  2026-12-17 16:10  搬離 Apps Script：「薪資休假」頁、特休／餘假到期選遞延或折現、負責人核准，改走 Supabase staff（profileGet／expiryChoose／expiryReview），畫面不變；
@@ -78,6 +80,8 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;backgrou
 .back{background:none;border:none;color:#fff;font-size:26px;cursor:pointer;padding:0;line-height:1}
 .header-title{font-size:18px;font-weight:600}
 .header-sub{font-size:13px;opacity:.85;margin-top:2px}
+.acct-btn{position:absolute;right:14px;top:calc(14px + env(safe-area-inset-top,0px));width:36px;height:36px;border-radius:50%;border:none;background:rgba(255,255,255,.18);display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
+.acct-btn svg{width:22px;height:22px;fill:#fff}
 .content{flex:1;padding:16px;padding-bottom:calc(16px + env(safe-area-inset-bottom,0px))}
 .card{background:var(--card);border-radius:var(--r);padding:16px;margin-bottom:12px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
 .btn{display:block;width:100%;padding:14px;border-radius:var(--r);font-size:16px;font-weight:500;border:none;cursor:pointer;text-align:center;margin-top:8px}
@@ -243,7 +247,8 @@ input[type="date"].input,input[type="time"].input{-webkit-appearance:none;appear
 
 <!-- Menu -->
 <div class="screen" id="sMenu">
-  <div class="header"><div class="header-title">貓燙員工系統</div><div class="header-sub" id="welcome">歡迎回來</div></div>
+  <div class="header" style="position:relative"><div class="header-title">貓燙員工系統</div><div class="header-sub" id="welcome">歡迎回來</div>
+    <button class="acct-btn" onclick="openAcct()" aria-label="我的帳號"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4.2"/><path d="M3.5 21c0-4.4 3.8-7.5 8.5-7.5s8.5 3.1 8.5 7.5z"/></svg></button></div>
   <div class="content">
     <div class="hwcard" id="hwBanner" style="display:none" onclick="openHoliday()"></div>
     <div class="hwcard" id="otBanner" style="display:none" onclick="openOvertime()"></div>
@@ -257,11 +262,13 @@ input[type="date"].input,input[type="time"].input{-webkit-appearance:none;appear
       <div class="menu-item" id="menuReview" style="display:none" onclick="openReview()"><div class="menu-icon">🗂️</div><div class="menu-name">審核</div><div class="menu-sub">待審核、已審核</div></div>
       <div class="menu-item" id="menuAnomaly" style="display:none" onclick="openAnomalies()"><div class="menu-icon">🔎</div><div class="menu-name">異常清單</div><div class="menu-sub">月底核對</div></div>
     </div>
-    <div class="card" id="acctCard" style="margin-top:14px;font-size:13px">
-      <div style="font-weight:600;margin-bottom:6px">我的帳號</div>
-      <div id="acctBody" style="color:#666">讀取中...</div>
-    </div>
   </div>
+</div>
+
+<!-- 我的帳號（首頁右上角人形按鈕）-->
+<div class="screen" id="sAcct">
+  <div class="header"><div class="header-wrap"><button class="back" onclick="show('sMenu')">‹</button><div class="header-title">我的帳號</div></div></div>
+  <div class="content"><div class="card" style="font-size:14px"><div id="acctBody" style="color:#555">讀取中...</div></div></div>
 </div>
 
 <!-- Clock -->
@@ -452,7 +459,7 @@ input[type="date"].input,input[type="time"].input{-webkit-appearance:none;appear
 </div>
 
 <div class="toast" id="toast"></div>
-<div style="position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) - 10px);left:30px;font-size:9px;color:#ccc;pointer-events:none;z-index:10000">v2.39.0</div>
+<div style="position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) - 10px);left:30px;font-size:9px;color:#ccc;pointer-events:none;z-index:10000">v2.40.0</div>
 
 <script>
 const LIFF_ID = '2011700774-SyRPvpY4';
@@ -520,7 +527,7 @@ async function apiPost(url, action, data = {}) {
   return r;
 }
 const staffCall = (action, data) => apiPost(STAFF_API, action, data);   // 員工端（劃假）
-const clockCall = (action, data) => apiPost(CLOCK_API, action, data);   // 打卡頁（讀取狀態、打卡、取消）
+const clockCall = (action, data) => apiPost(CLOCK_API, action, {...data, inClient: (() => { try { return liff.isInClient(); } catch (e) { return null; } })()});   // 打卡頁（讀取狀態、打卡、取消）
 // 以前分批搬到 Supabase 時用的開關，現在全部都走 staff
 const viewNew = () => true, leaveNew = () => true;
 const viewCall = staffCall, meCall = staffCall, leaveCall = staffCall;
@@ -880,7 +887,6 @@ async function afterLogin() {
       show('sMenu');
       loadHolidayBanner();
       loadOvertimeBanner();
-      loadAcct();
     } else {
       const sel = document.getElementById('bindSel');
       (r.unboundList || []).forEach(n => {
@@ -964,9 +970,11 @@ function showGoogleBind() {
   });
 }
 
-// ─ 我的帳號（首頁下方）─
+// ─ 我的帳號（首頁右上角人形按鈕）─
+function openAcct() { show('sAcct'); loadAcct(); }
 async function loadAcct() {
   const box = document.getElementById('acctBody');
+  box.textContent = '讀取中...';
   try {
     const r = await meCall('googleStatus');
     if (r.error) { box.textContent = r.error; return; }
@@ -1010,7 +1018,7 @@ async function acctBind() {
     if (!lineIn()) gClear();   // 用 Google 登入時換帳號：舊的通行證失效，請用新帳號重新登入
     toast('✅ 已綁定 Google：' + r.email, 3500);
     if (!lineIn()) { showLoginChoice(); return; }
-    show('sMenu'); loadAcct();
+    openAcct();
   });
 }
 async function acctLogoutAll() {
@@ -1362,6 +1370,10 @@ async function renderAtt() {
             ? '<span class="mini off">補卡 ' + esc(lab) + '</span>'
             : '<button class="mini" onclick="voidPunchBtn(\'' + esc(x.record_id) + '\',\'' + esc(lab) + '\')">作廢 ' + esc(lab) + '</button>';
         }).join('') + '</div>';
+        // 打卡地點與方式（2026-12-18 起記錄；裝置類型可假造，只當參考）
+        const info = byDate[d].filter(x => !x.makeup_request_id && (x.location || x.device))
+          .map(x => TYPE_TXT[x.punch_type] + ' ' + fmt(x.punch_time) + (x.location ? ' · ' + esc(x.location) : '') + (x.device ? ' · ' + esc(x.device) : ''));
+        if (info.length) lines += '<div style="font-size:11px;color:#999">' + info.join('<br>') + '</div>';
       }
       if (leBy[d]) lines += '<div style="font-size:12px;color:#e07a00">' +
         [leBy[d].late ? '遲到 ' + leBy[d].late + ' 分' : '', leBy[d].early ? '早退 ' + leBy[d].early + ' 分' : ''].filter(Boolean).join('、') + '</div>';
