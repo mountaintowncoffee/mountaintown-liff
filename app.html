@@ -2,6 +2,8 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：app.html　｜　放在 GitHub Pages：mountaintown-liff（畫面左下角的小字就是這裡的版本）
+ v2.39.0  2026-12-18 01:50  Google 登入（負責人 12/18「可以寫」）：首頁下方「我的帳號」可綁定 Google 帳號（在 LINE 裡按會跳到手機瀏覽器完成，Google 不允許在 LINE 裡登入）、
+                             解除綁定、登出所有裝置；在 LINE 外面打開時可選「用 LINE 登入」或「用 Google 登入」，Google 登入 30 天有效、登入時 LINE 通知本人
  v2.38.0  2026-12-17 16:10  搬離 Apps Script：「薪資休假」頁、特休／餘假到期選遞延或折現、負責人核准，改走 Supabase staff（profileGet／expiryChoose／expiryReview），畫面不變；
                              拿掉兩個 Apps Script 網址（舊 LIFF API、薪資 API）和退回舊系統的開關，員工端從此不再呼叫 Apps Script
  v2.37.3  2026-12-12 13:40  拿掉門檻，只顯示營業額（負責人 12/12）
@@ -61,6 +63,7 @@
 <meta http-equiv="Expires" content="0">
 <title>貓燙員工系統</title>
 <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+<script src="https://accounts.google.com/gsi/client" async></script>
 <style>
 :root {
   --green:#BE5A34; --bg:#f5f5f5; --card:#fff; --text:#1a1a1a;
@@ -224,6 +227,20 @@ input[type="date"].input,input[type="time"].input{-webkit-appearance:none;appear
   </div>
 </div>
 
+<!-- Login（在 LINE 外面打開、還沒登入時：選 LINE 或 Google；也用在 Google 綁定連結）-->
+<div class="screen" id="sLogin">
+  <div class="header"><div class="header-title">貓燙員工系統</div><div class="header-sub" id="loginSub">請選擇登入方式</div></div>
+  <div class="content">
+    <div class="card" style="text-align:center">
+      <div id="loginMsg" style="font-size:14px;color:#555;line-height:1.7;margin-bottom:14px"></div>
+      <div id="gBtnBox" style="display:flex;justify-content:center;min-height:44px;margin-bottom:12px"></div>
+      <button class="btn btn-primary" id="btnLineLogin" onclick="lineLoginClick()">用 LINE 登入</button>
+      <div id="loginErr" style="color:#c62828;font-size:13px;margin-top:10px"></div>
+    </div>
+    <div style="font-size:12px;color:#999;text-align:center;margin-top:8px">用 Google 登入前，要先在 LINE 裡打開員工端，到首頁下方「我的帳號」綁定 Google</div>
+  </div>
+</div>
+
 <!-- Menu -->
 <div class="screen" id="sMenu">
   <div class="header"><div class="header-title">貓燙員工系統</div><div class="header-sub" id="welcome">歡迎回來</div></div>
@@ -239,6 +256,10 @@ input[type="date"].input,input[type="time"].input{-webkit-appearance:none;appear
       <div class="menu-item" onclick="openProfile()"><div class="menu-icon">💰</div><div class="menu-name">薪資休假</div><div class="menu-sub">薪資單、休假統計</div></div>
       <div class="menu-item" id="menuReview" style="display:none" onclick="openReview()"><div class="menu-icon">🗂️</div><div class="menu-name">審核</div><div class="menu-sub">待審核、已審核</div></div>
       <div class="menu-item" id="menuAnomaly" style="display:none" onclick="openAnomalies()"><div class="menu-icon">🔎</div><div class="menu-name">異常清單</div><div class="menu-sub">月底核對</div></div>
+    </div>
+    <div class="card" id="acctCard" style="margin-top:14px;font-size:13px">
+      <div style="font-weight:600;margin-bottom:6px">我的帳號</div>
+      <div id="acctBody" style="color:#666">讀取中...</div>
     </div>
   </div>
 </div>
@@ -431,13 +452,22 @@ input[type="date"].input,input[type="time"].input{-webkit-appearance:none;appear
 </div>
 
 <div class="toast" id="toast"></div>
-<div style="position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) - 10px);left:30px;font-size:9px;color:#ccc;pointer-events:none;z-index:10000">v2.38.0</div>
+<div style="position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) - 10px);left:30px;font-size:9px;color:#ccc;pointer-events:none;z-index:10000">v2.39.0</div>
 
 <script>
 const LIFF_ID = '2011700774-SyRPvpY4';
 // 後端都在 Supabase（2026-12-17 起員工端不再呼叫 Apps Script）：打卡走雲端小程式 clock，其他走 staff
 const CLOCK_API = 'https://bgzmfkcxnlrdtbwgjcpv.supabase.co/functions/v1/clock';
 const STAFF_API = 'https://bgzmfkcxnlrdtbwgjcpv.supabase.co/functions/v1/staff';
+// Google 登入（2026-12-18 起）：這個值不是機密，本來就會出現在網頁裡（和後台同一個）
+const GOOGLE_CLIENT_ID = '479412038832-hfvqc7fcoi1l1lgmm2ibb8haiqji9gie.apps.googleusercontent.com';
+const GKEY = 'mtStaffGoogle';   // 這台裝置的 Google 登入通行證（30 天），只存在這個瀏覽器
+function gSession() {
+  try { const g = JSON.parse(localStorage.getItem(GKEY) || 'null'); if (g && g.token && g.exp > Date.now()) return g; } catch (e) {}
+  return null;
+}
+function gClear() { try { localStorage.removeItem(GKEY); } catch (e) {} }
+function lineIn() { try { return liff.isLoggedIn(); } catch (e) { return false; } }
 
 let clockTimer = null, busy = false, attY = 0, attM = 0;
 
@@ -466,22 +496,27 @@ function taipeiToday() { return new Date().toLocaleDateString('sv-SE', {timeZone
 
 // 所有請求：附上 LIFF access token，由後端向 LINE 驗證身分
 async function apiPost(url, action, data = {}) {
-  const token = liff.getAccessToken();
-  if (!token) { liff.login(); throw new Error('登入中，請稍候...'); }
+  const token = lineIn() ? liff.getAccessToken() : null;
+  const g = token ? null : gSession();
+  if (!token && !g) { showLoginChoice(); throw new Error('請先登入'); }
+  const auth = token ? {accessToken: token} : {sessionToken: g.token};
   let res;
   const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 40000);
   try {
     res = await fetch(url, {
       method: 'POST',
       headers: {'Content-Type': 'text/plain;charset=UTF-8'},   // 避免 CORS preflight
-      body: JSON.stringify({action, accessToken: token, ...data}),
+      body: JSON.stringify({action, ...auth, ...data}),
       signal: ctl.signal
     });
   } catch (e) {
     throw new Error(e && e.name === 'AbortError' ? '伺服器回應太慢（超過 40 秒），請稍後再試' : '連線失敗，請檢查網路後再試');
   } finally { clearTimeout(tm); }
   const r = await res.json();
-  if (r.code === 'AUTH') { toast('登入已過期，重新登入中...'); setTimeout(() => { liff.logout(); liff.login(); }, 1200); }
+  if (r.code === 'AUTH') {
+    if (g) { gClear(); toast('Google 登入已過期，請重新登入'); setTimeout(() => showLoginChoice(), 1200); }
+    else { toast('登入已過期，重新登入中...'); setTimeout(() => { liff.logout(); liff.login(); }, 1200); }
+  }
   return r;
 }
 const staffCall = (action, data) => apiPost(STAFF_API, action, data);   // 員工端（劃假）
@@ -802,9 +837,12 @@ async function init() {
     setStep('1/3 連線 LINE');
     const q0 = new URLSearchParams(location.search);          // liff.init 會清掉網址參數，先記下來
     const back = {code: q0.has('code'), error: q0.get('error')};
+    gbindTicket = q0.get('gbind');
     await Promise.race([liff.init({liffId: LIFF_ID}),
       new Promise((_, rej) => setTimeout(() => rej(new Error('連線 LINE 逾時')), 20000))]);
+    if (gbindTicket) { try { history.replaceState(null, '', location.pathname); } catch (e) {} showGoogleBind(); return; }
     if (!liff.isLoggedIn()) {
+      if (!liff.isInClient() && gSession()) { await afterLogin(); return; }
       // 防止無限循環：剛從 LINE 登入頁回來（或 2 分鐘內已經跳過一次）還是沒登入，就停下來顯示原因
       let tries = null;
       try { tries = JSON.parse(sessionStorage.getItem('mtLoginTry') || 'null'); } catch (e) {}
@@ -815,12 +853,26 @@ async function init() {
         if (await manualTokenExchange(q0)) { location.replace(location.origin + location.pathname); return; }
       }
       if (back.code || back.error || recent) { showLoginFail(); return; }
+      // 在 LINE 外面：有 Google 登入就直接用；沒有就讓員工選 LINE 或 Google
+      if (!liff.isInClient()) { showLoginChoice(); return; }
       try { sessionStorage.setItem('mtLoginTry', JSON.stringify({t: Date.now(), n: 1})); } catch (e) {}
       setStep('登入 LINE 中'); liff.login(); return;
     }
     try { sessionStorage.removeItem('mtLoginTry'); sessionStorage.removeItem('mtManualTried'); } catch (e) {}
+    await afterLogin();
+  } catch (e) {
+    document.getElementById('sLoading').innerHTML =
+      '<div style="padding:24px;color:#c62828;text-align:center">載入失敗（' + esc(curStep) + '）：' + esc(e.message || e) +
+      '<div style="margin-top:16px"><button class="btn btn-primary" onclick="location.reload()">重新載入</button></div></div>';
+  }
+}
+
+// 登入後（LINE 或 Google）：讀自己的資料，進首頁或綁定姓名
+async function afterLogin() {
+  try {
     setStep('2/3 取得員工資料');
     const r = await meCall('getMe');
+    if (r.code === 'AUTH' && !lineIn()) return;   // Google 登入過期：apiPost 會帶回登入畫面
     if (r.error) throw new Error(r.error);
     if (r.bound) {
       document.getElementById('welcome').textContent = 'Hello~' + r.employee.name;
@@ -828,6 +880,7 @@ async function init() {
       show('sMenu');
       loadHolidayBanner();
       loadOvertimeBanner();
+      loadAcct();
     } else {
       const sel = document.getElementById('bindSel');
       (r.unboundList || []).forEach(n => {
@@ -841,6 +894,142 @@ async function init() {
       '<div style="margin-top:16px"><button class="btn btn-primary" onclick="location.reload()">重新載入</button></div></div>';
   }
 }
+
+// ─ 登入方式（LINE 外面）與 Google 綁定 ─
+let gbindTicket = null, gReady = null;
+function loadGsi() {
+  if (!gReady) gReady = new Promise((res, rej) => {
+    let n = 0;
+    (function wait() {
+      if (window.google && google.accounts && google.accounts.id) return res();
+      if (++n > 75) return rej(new Error('Google 登入元件載入失敗，請重新整理'));
+      setTimeout(wait, 200);
+    })();
+  });
+  return gReady;
+}
+function loginErr(t) { document.getElementById('loginErr').textContent = t || ''; }
+async function renderGoogleBtn(onCred) {
+  const box = document.getElementById('gBtnBox'); box.innerHTML = '';
+  try {
+    await loadGsi();
+    google.accounts.id.initialize({client_id: GOOGLE_CLIENT_ID, callback: (resp) => onCred(resp.credential), auto_select: false, use_fedcm_for_prompt: true});
+    google.accounts.id.renderButton(box, {theme: 'outline', size: 'large', text: 'signin_with', locale: 'zh-TW', width: 260});
+  } catch (e) { loginErr(e.message || e); }
+}
+async function googleCall(action, data) {
+  const r = await fetch(STAFF_API, {method: 'POST', headers: {'Content-Type': 'text/plain;charset=UTF-8'}, body: JSON.stringify({action, ...data})});
+  return r.json();
+}
+function saveG(r) { try { localStorage.setItem(GKEY, JSON.stringify({token: r.sessionToken, exp: r.expiresAt, email: r.email})); } catch (e) {} }
+function showLoginChoice() {
+  if (document.getElementById('sLogin').classList.contains('active')) return;
+  document.getElementById('loginSub').textContent = '請選擇登入方式';
+  document.getElementById('loginMsg').textContent = '';
+  document.getElementById('btnLineLogin').style.display = '';
+  loginErr('');
+  show('sLogin');
+  renderGoogleBtn(async (cred) => {
+    loginErr('登入中，請稍候...');
+    try {
+      const r = await googleCall('googleLogin', {idToken: cred});
+      if (!r.ok) { loginErr(r.error || '登入失敗'); return; }
+      saveG(r); loginErr('');
+      document.getElementById('sLoading').style.display = ''; document.getElementById('sLogin').classList.remove('active');
+      await afterLogin();
+    } catch (e) { loginErr('連線失敗，請稍後再試'); }
+  });
+}
+function lineLoginClick() {
+  try { sessionStorage.setItem('mtLoginTry', JSON.stringify({t: Date.now(), n: 1})); } catch (e) {}
+  liff.login();
+}
+// 從 LINE 裡按「綁定 Google 帳號」打開的連結：用 Google 登入就完成綁定，這個瀏覽器也直接登入
+function showGoogleBind() {
+  document.getElementById('loginSub').textContent = '綁定 Google 帳號';
+  document.getElementById('loginMsg').textContent = '請按下面的按鈕，選你自己的 Google 帳號。綁定後，這個瀏覽器就會用 Google 登入員工端（30 天內不用再登入）。';
+  document.getElementById('btnLineLogin').style.display = 'none';
+  loginErr('');
+  show('sLogin');
+  renderGoogleBtn(async (cred) => {
+    loginErr('綁定中，請稍候...');
+    try {
+      const r = await googleCall('googleBindWithTicket', {idToken: cred, ticket: gbindTicket});
+      if (!r.ok) { loginErr(r.error || '綁定失敗'); return; }
+      saveG(r); gbindTicket = null; loginErr('');
+      toast('✅ 已綁定 Google：' + r.email, 3500);
+      document.getElementById('sLoading').style.display = ''; document.getElementById('sLogin').classList.remove('active');
+      await afterLogin();
+    } catch (e) { loginErr('連線失敗，請稍後再試'); }
+  });
+}
+
+// ─ 我的帳號（首頁下方）─
+async function loadAcct() {
+  const box = document.getElementById('acctBody');
+  try {
+    const r = await meCall('googleStatus');
+    if (r.error) { box.textContent = r.error; return; }
+    const g = gSession(), viaGoogle = !lineIn() && !!g;
+    let h = '<div style="margin-bottom:8px">登入方式：' + (viaGoogle ? 'Google（' + esc(g.email) + '，' + new Date(g.exp).toLocaleDateString('zh-TW') + ' 前有效）' : 'LINE') + '</div>';
+    if (r.bound) {
+      h += '<div style="margin-bottom:8px">已綁定 Google：' + esc(r.email) + '</div>' +
+        '<div class="btn-row">' +
+        '<button class="btn btn-secondary" onclick="acctBind()">換帳號</button>' +
+        '<button class="btn btn-secondary" onclick="acctLogoutAll()">登出所有裝置</button>' +
+        '<button class="btn btn-secondary" onclick="acctUnbind()">解除綁定</button></div>' +
+        '<div style="font-size:12px;color:#999;margin-top:6px">「登出所有裝置」會讓每台用 Google 登入的手機、電腦都要重新登入；LINE 不受影響。</div>';
+    } else {
+      h += '<div style="margin-bottom:8px">還沒綁定 Google。綁定後，在 LINE 外面（例如放在手機桌面的網頁）也能用 Google 登入。</div>' +
+        '<button class="btn btn-primary" onclick="acctBind()">綁定 Google 帳號</button>';
+    }
+    if (viaGoogle) h += '<button class="btn btn-secondary" onclick="acctSignOut()">登出這台裝置</button>';
+    box.innerHTML = h;
+  } catch (e) { box.textContent = '讀取失敗：' + (e.message || e); }
+}
+async function acctBind() {
+  // 在 LINE 裡：Google 不允許在 LINE 的內建瀏覽器登入，所以產生 10 分鐘的綁定連結，用手機瀏覽器打開
+  if (liff.isInClient()) {
+    const r = await meCall('googleBindTicket');
+    if (r.error) { toast('❌ ' + r.error, 4000); return; }
+    const url = location.origin + location.pathname.replace(/[^/]*$/, '') + '?gbind=' + encodeURIComponent(r.ticket);
+    toast('即將打開手機瀏覽器，請在那裡用 Google 登入完成綁定', 3500);
+    setTimeout(() => liff.openWindow({url, external: true}), 800);
+    return;
+  }
+  // 在一般瀏覽器：直接用 Google 登入綁定
+  show('sLogin');
+  document.getElementById('loginSub').textContent = '綁定 Google 帳號';
+  document.getElementById('loginMsg').textContent = '請選你自己的 Google 帳號。';
+  document.getElementById('btnLineLogin').style.display = 'none';
+  loginErr('');
+  renderGoogleBtn(async (cred) => {
+    loginErr('綁定中，請稍候...');
+    const r = await meCall('googleBind', {idToken: cred});
+    if (r.error) { loginErr(r.error); return; }
+    if (!lineIn()) gClear();   // 用 Google 登入時換帳號：舊的通行證失效，請用新帳號重新登入
+    toast('✅ 已綁定 Google：' + r.email, 3500);
+    if (!lineIn()) { showLoginChoice(); return; }
+    show('sMenu'); loadAcct();
+  });
+}
+async function acctLogoutAll() {
+  if (!confirm('確定要登出所有用 Google 登入的裝置嗎？')) return;
+  const r = await meCall('googleLogoutAll');
+  if (r.error) { toast('❌ ' + r.error, 4000); return; }
+  toast('✅ 已登出所有 Google 登入的裝置');
+  if (!lineIn()) { gClear(); setTimeout(() => location.reload(), 1200); return; }
+  loadAcct();
+}
+async function acctUnbind() {
+  if (!confirm('確定要解除 Google 綁定嗎？解除後就不能用 Google 登入。')) return;
+  const r = await meCall('googleUnbind');
+  if (r.error) { toast('❌ ' + r.error, 4000); return; }
+  toast('✅ 已解除綁定');
+  if (!lineIn()) { gClear(); setTimeout(() => location.reload(), 1200); return; }
+  loadAcct();
+}
+function acctSignOut() { gClear(); location.reload(); }
 
 // ─ 綁定 ─
 async function bindAccount() {
