@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：app.html　｜　放在 GitHub Pages：mountaintown-liff（畫面左下角的小字就是這裡的版本）
+ v2.44.3  2026-12-19 00:50  請假換班國定假日：已調移或已選補休的多「改回休國定假日」按鈕（公告後要核准）。
  v2.44.2  2026-12-19 00:30  國定假日調移：日期欄位加標題與框線、代班人改下拉選單；薪資休假 2027 年起不再顯示「餘假」。
  v2.44.1  2026-12-19 00:10  只改左下角版本號（方便確認有沒有更新到最新）。
  v2.44.0  2026-12-19 00:00  負責人也看得到「請假換班 → 國定假日」分頁（試用，假資料，按了不送出）。
@@ -488,7 +489,7 @@ input[type="date"].input,input[type="time"].input{-webkit-appearance:none;appear
 </div>
 
 <div class="toast" id="toast"></div>
-<div style="position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) - 10px);left:30px;font-size:9px;color:#ccc;pointer-events:none;z-index:10000">v2.44.2</div>
+<div style="position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) - 10px);left:30px;font-size:9px;color:#ccc;pointer-events:none;z-index:10000">v2.44.3</div>
 
 <script>
 const LIFF_ID = '2011700774-SyRPvpY4';
@@ -1624,7 +1625,7 @@ function holTrialLoad() {
   renderHol();
 }
 function holStatus(x) {
-  if (x.pending) return ['等核准：' + (x.pending.kind === 'keep' ? '改成補休' : '換到 ' + mdStr(x.pending.swap_date)) + '（班表已公告，等店長或負責人核准）', '#e65100'];
+  if (x.pending) return ['等核准：' + (x.pending.kind === 'keep' ? '改成補休' : x.pending.kind === 'rest' ? '改回休國定假日' : '換到 ' + mdStr(x.pending.swap_date)) + '（班表已公告，等店長或負責人核准）', '#e65100'];
   if (x.swap) return ['已調移到 ' + mdStr(x.swap.swap_date) + '（' + dowOf(x.swap.swap_date) + '）休，' + mdStr(x.holiday_date) + ' 排班', '#2e7d32'];
   if (x.keep) return ['補休：當天上班，' + holExpire(x.holiday_date) + ' 前補休', '#2e7d32'];
   if (x.work) return [x.work.choice ? '已出勤，選「' + x.work.choice + '」' : '已出勤，請到「薪資休假」選補休或領薪', '#555'];
@@ -1642,8 +1643,9 @@ function renderHol() {
     if (x.pending) h += '<div class="btn-row"><button class="btn btn-secondary" onclick="holCancel(\'' + d + '\')">撤回申請</button></div>';
     else h += '<div class="btn-row">' +
       '<button class="btn btn-secondary" onclick="holMoveOpen(\'' + d + '\')">' + (x.swap ? '再調移' : '調移') + '</button>' +
-      (x.keep ? '' : '<button class="btn btn-secondary" onclick="holKeep(\'' + d + '\')">' + (x.swap ? '改補休' : '補休') + '</button>') + '</div>';
-    if (x.rejected) h += '<div style="font-size:12px;color:#d9534f;margin-top:6px">上次申請' + (x.rejected.kind === 'keep' ? '改補休' : '換到 ' + mdStr(x.rejected.swap_date)) + ' 沒有通過' + (x.rejected.note ? '：' + esc(x.rejected.note) : '') + '</div>';
+      (x.keep ? '' : '<button class="btn btn-secondary" onclick="holKeep(\'' + d + '\')">' + (x.swap ? '改補休' : '補休') + '</button>') +
+      (x.keep || x.swap ? '<button class="btn btn-secondary" onclick="holRest(\'' + d + '\')">改回休國定假日</button>' : '') + '</div>';
+    if (x.rejected) h += '<div style="font-size:12px;color:#d9534f;margin-top:6px">上次申請' + (x.rejected.kind === 'keep' ? '改補休' : x.rejected.kind === 'rest' ? '改回休國定假日' : '換到 ' + mdStr(x.rejected.swap_date)) + ' 沒有通過' + (x.rejected.note ? '：' + esc(x.rejected.note) : '') + '</div>';
     h += '</div>';
   });
   box.innerHTML = h;
@@ -1689,6 +1691,11 @@ async function holKeep(hd) {
   const x = (hwData.holidays || []).find(z => z.holiday_date === hd);
   if (!confirm(mdStr(hd) + ' ' + x.name + ' 改成當天上班、之後補休？\n' + holExpire(hd) + ' 前要休完，沒休會加發一日工資。' + (x.swap ? '\n原本休的 ' + mdStr(x.swap.swap_date) + ' 會改成上班（班表已公告的要經負責人核准）。' : ''))) return;
   await holCall('holidayKeep', {holiday_date: hd}, mdStr(hd) + ' 已改成補休');
+}
+async function holRest(hd) {
+  const x = (hwData.holidays || []).find(z => z.holiday_date === hd);
+  if (!confirm(mdStr(hd) + ' ' + x.name + ' 改回當天休國定假日？\n' + (x.swap ? '原本休的 ' + mdStr(x.swap.swap_date) + ' 會改成上班。' : '當天不用上班，不再補休。') + '\n班表已公告的日子要經負責人核准。')) return;
+  await holCall('swapRequest', {holiday_date: hd, swap_date: hd}, mdStr(hd) + ' 已改回休國定假日');
 }
 async function holCancel(hd) {
   const x = (hwData.holidays || []).find(z => z.holiday_date === hd);
