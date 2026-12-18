@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：app.html　｜　放在 GitHub Pages：mountaintown-liff（畫面左下角的小字就是這裡的版本）
+ v2.44.0  2026-12-18 22:10  負責人劃假頁加「試用劃假」（正職／兼職，假資料，送出不存）；各頁上方返回鍵往下移（桌面版太靠上）。
  v2.44.0  2026-12-18 21:50  劃假頁：例假、特休、國定假日只算目前這一段，不再顯示「兩段合計」；送出按鈕說明只送出這一段。
  v2.44.0  2026-12-18 21:30  請假換班多「國定假日」分頁（正職）：劃假截止後可調移（選日期＋代班備註）、再調移、改補休、取消；班表已公告的要核准（後端還沒接，預覽版）。
  v2.43.0  2026-12-18 20:30  負責人 12/18「可以寫」：劃假頁改成「先點日期，再選假別」（正職）：點日期跳出選單，選例假、特休、國定假日（各顯示還可以劃幾天）；
@@ -90,9 +91,9 @@
 body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:var(--bg);color:var(--text);min-height:100vh}
 .screen{display:none;min-height:100vh;flex-direction:column}
 .screen.active{display:flex}
-.header{background:var(--green);color:#fff;padding:16px;padding-top:calc(16px + env(safe-area-inset-top,0px))}
+.header{background:var(--green);color:#fff;padding:16px;padding-top:max(34px,calc(16px + env(safe-area-inset-top,0px)))}
 .header-wrap{display:flex;align-items:center;gap:8px}
-.back{background:none;border:none;color:#fff;font-size:26px;cursor:pointer;padding:0;line-height:1}
+.back{background:none;border:none;color:#fff;font-size:26px;cursor:pointer;padding:4px 12px 4px 0;line-height:1}
 .header-title{font-size:18px;font-weight:600}
 .header-sub{font-size:13px;opacity:.85;margin-top:2px}
 .acct-btn{position:absolute;right:14px;top:calc(14px + env(safe-area-inset-top,0px));width:36px;height:36px;border-radius:50%;border:none;background:rgba(255,255,255,.18);display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
@@ -2253,6 +2254,7 @@ async function renderAnomalies() {
 
 // ─ 換班互換 ─
 // ─ 請假換班（先選請假或換班）─
+const HOL_TAB_READY = false;
 let rqTab = '';
 function openReq() {
   rqTab = '';
@@ -2260,7 +2262,7 @@ function openReq() {
   document.getElementById('rqLeave').style.display = 'none';
   document.getElementById('rqShx').style.display = 'none';
   document.getElementById('rqHol').style.display = 'none';
-  document.getElementById('rqTabH').style.display = window.myLaborType === '正職' ? '' : 'none';
+  document.getElementById('rqTabH').style.display = HOL_TAB_READY && window.myLaborType === '正職' ? '' : 'none';   // 後端（改補休、核准）完成前先藏起來
   document.getElementById('rqHint').style.display = '';
   show('sLeave');
 }
@@ -2432,7 +2434,7 @@ async function openWish() {
   const box = document.getElementById('wishBody');
   box.innerHTML = '<div class="card" style="color:#999">載入中...</div>';
   try {
-    if (window.myRole === '負責人') return renderWishOverview(await staffCall('wishOverview'));
+    if (window.myRole === '負責人') { wishTrial = false; return renderWishOverview(await staffCall('wishOverview')); }
     const r = await staffCall('wishGet');
     if (r.error) { box.innerHTML = '<div class="card">' + esc(r.error) + '</div>'; return; }
     wishData = r; wishIdx = 0;
@@ -2444,6 +2446,19 @@ async function openWish() {
     wishMoving = null;
     wishSel(0);
   } catch (e) { box.innerHTML = '<div class="card">' + esc(e.message || e) + '</div>'; }
+}
+
+// 負責人試用劃假：用假資料跑員工看到的畫面，送出不會存進系統
+let wishTrial = false;
+function wishTrialOpen(type) {
+  wishTrial = true;
+  const t = taipeiToday(), mk = (i, s, e, st) => ({period_id: 'trial' + i, start: s, end: e, state: st, open: true, wish_open: '2026-12-07', wish_close: '2026-12-21', publish_by: '2026-12-25', submitted_at: null, wishes: [], swaps: [], keeps: [], rests: []});
+  wishData = {employment_type: type, max_rest: 2, holiday_comp: [], holiday_pending: 0, annual_leave_min: 4800,
+    periods: [mk(1, '2027-01-01', '2027-01-14', 'open'), mk(2, '2027-01-15', '2027-01-28', 'early')],
+    holidays: [{date: '2027-01-01', name: '元旦', double_pay: true}, {date: '2027-02-06', name: '除夕', double_pay: true}, {date: '2027-02-08', name: '春節', double_pay: true}]};
+  wishIdx = 0; wishMaps = wishData.periods.map(() => ({})); wishSwaps = wishData.periods.map(() => ({}));
+  wishKeeps = wishData.periods.map(() => ({})); wishRests = wishData.periods.map(() => ({})); wishMoving = null;
+  wishSel(0);
 }
 function wishSel(i) {
   wishIdx = i; wishMap = wishMaps[i]; wishSwap = wishSwaps[i]; wishKeep = wishKeeps[i]; wishRest = wishRests[i]; wishMoving = null;
@@ -2477,7 +2492,7 @@ function wishCountAll(t) { return wishMaps.reduce((n, m) => n + Object.values(m)
 function renderWish() {
   const r = wishData, p = wishP(), box = document.getElementById('wishBody');
   const full = r.employment_type === '正職';
-  let h = '';
+  let h = wishTrial ? '<div class="card" style="background:#fff6e0;font-size:13px">🧪 試用中（' + r.employment_type + '）：資料是假的，送出不會存。<br><a href="#" onclick="openWish();return false" style="color:#BE5A34">回到劃假總覽</a></div>' : '';
   if (r.periods.length > 1) {
     h += '<div class="wchips" style="margin:0 0 10px">' + r.periods.map((q, i) =>
       '<div class="wchip' + (i === wishIdx ? ' on' : '') + '" onclick="wishSel(' + i + ')" style="font-size:13px;line-height:1.3">' + mdStr(q.start) + '–' + mdStr(q.end) +
@@ -2641,6 +2656,7 @@ async function saveWish() {
   const r = wishData;
   if (r.employment_type === '正職' && wishUndecided().length) { wishConfirmHols(); return; }
   if (r.employment_type === '正職' && wishCount('例假') > r.max_rest) { toast('例假每兩週最多 ' + r.max_rest + ' 天'); return; }
+  if (wishTrial) { const q = wishP(); q.submitted_at = new Date().toISOString(); toast('試用：已送出 ' + mdStr(q.start) + '–' + mdStr(q.end) + '（沒有存進系統）', 4000); renderWish(); return; }
   const btn = document.getElementById('wishBtn');
   btn.disabled = true; btn.textContent = '送出中...';
   try {
@@ -2662,7 +2678,8 @@ function renderWishOverview(r) {
   const box = document.getElementById('wishBody');
   if (r.error) { box.innerHTML = '<div class="card">' + esc(r.error) + '</div>'; return; }
   const p = r.period, done = r.staff.filter(s => s.submitted_at).length;
-  let h = '<div class="card"><div style="font-weight:600;font-size:16px">' + mdStr(p.start) + '–' + mdStr(p.end) + ' 劃假總覽</div>' +
+  let h = '<div class="card"><div style="font-weight:600">試用劃假</div><div style="font-size:13px;color:#666;margin:4px 0 8px">用假資料操作員工看到的劃假畫面，按送出也不會存到系統。</div>' +
+    '<div class="btn-row"><button class="btn btn-secondary" onclick="wishTrialOpen(\'正職\')">試用（正職）</button><button class="btn btn-secondary" onclick="wishTrialOpen(\'兼職\')">試用（兼職）</button></div></div>' + '<div class="card"><div style="font-weight:600;font-size:16px">' + mdStr(p.start) + '–' + mdStr(p.end) + ' 劃假總覽</div>' +
     '<div style="font-size:13px;color:#666;margin-top:4px">' + mdStr(p.wish_open) + '–' + mdStr(p.wish_close) + ' 劃假・已送出 ' + done + ' / ' + r.staff.length + ' 人</div></div><div class="card">';
   r.staff.forEach((s, i) => {
     const cnt = t => s.wishes.filter(w => w.wish_type === t).length;
