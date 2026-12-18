@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：app.html　｜　放在 GitHub Pages：mountaintown-liff（畫面左下角的小字就是這裡的版本）
+ v2.41.0  2026-12-18 18:40  負責人 12/18「可以寫」：在 LINE 裡打開、還沒綁定 Google 時，首頁跳出小視窗問要不要綁定（現在綁定／以後再說；以後再說 7 天後再問，只記在這支手機）
  v2.40.2  2026-12-18 18:30  從手機桌面圖示打開（主畫面網頁 App）時只顯示「用 Google 登入」：LINE 登入完會被丟回 Safari，登入存在 Safari 不在桌面 App，
                              所以每次打開都要重登；Google 登入在桌面 App 裡完成、存 30 天
  v2.40.1  2026-12-18 17:50  修正：從 LINE 登入頁回來時 LINE 回「invalid authorization code」（登入碼已失效，例如重新整理或從手機桌面打開），
@@ -86,6 +87,8 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;backgrou
 .header-sub{font-size:13px;opacity:.85;margin-top:2px}
 .acct-btn{position:absolute;right:14px;top:calc(14px + env(safe-area-inset-top,0px));width:36px;height:36px;border-radius:50%;border:none;background:rgba(255,255,255,.18);display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
 .acct-btn svg{width:22px;height:22px;fill:#fff}
+.gask{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;z-index:9000;padding:24px}
+.gask .card{max-width:340px;width:100%;margin:0}
 .content{flex:1;padding:16px;padding-bottom:calc(16px + env(safe-area-inset-bottom,0px))}
 .card{background:var(--card);border-radius:var(--r);padding:16px;margin-bottom:12px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
 .btn{display:block;width:100%;padding:14px;border-radius:var(--r);font-size:16px;font-weight:500;border:none;cursor:pointer;text-align:center;margin-top:8px}
@@ -266,6 +269,15 @@ input[type="date"].input,input[type="time"].input{-webkit-appearance:none;appear
       <div class="menu-item" id="menuReview" style="display:none" onclick="openReview()"><div class="menu-icon">🗂️</div><div class="menu-name">審核</div><div class="menu-sub">待審核、已審核</div></div>
       <div class="menu-item" id="menuAnomaly" style="display:none" onclick="openAnomalies()"><div class="menu-icon">🔎</div><div class="menu-name">異常清單</div><div class="menu-sub">月底核對</div></div>
     </div>
+  </div>
+</div>
+
+<!-- 問要不要綁定 Google（在 LINE 裡、還沒綁定時）-->
+<div class="gask" id="gAsk" style="display:none">
+  <div class="card">
+    <div style="font-size:16px;font-weight:600;margin-bottom:8px">要綁定 Google 帳號嗎？</div>
+    <div style="font-size:14px;color:#555;line-height:1.7">綁定後可以把員工端放到手機桌面，用 Google 登入，30 天內不用再登入。</div>
+    <div class="btn-row"><button class="btn btn-secondary" onclick="gAskLater()">以後再說</button><button class="btn btn-primary" onclick="gAskNow()">現在綁定</button></div>
   </div>
 </div>
 
@@ -463,7 +475,7 @@ input[type="date"].input,input[type="time"].input{-webkit-appearance:none;appear
 </div>
 
 <div class="toast" id="toast"></div>
-<div style="position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) - 10px);left:30px;font-size:9px;color:#ccc;pointer-events:none;z-index:10000">v2.40.2</div>
+<div style="position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) - 10px);left:30px;font-size:9px;color:#ccc;pointer-events:none;z-index:10000">v2.41.0</div>
 
 <script>
 const LIFF_ID = '2011700774-SyRPvpY4';
@@ -908,6 +920,7 @@ async function afterLogin() {
       show('sMenu');
       loadHolidayBanner();
       loadOvertimeBanner();
+      maybeAskGoogle();
     } else {
       const sel = document.getElementById('bindSel');
       (r.unboundList || []).forEach(n => {
@@ -992,6 +1005,28 @@ function showGoogleBind() {
       await afterLogin();
     } catch (e) { loginErr('連線失敗，請稍後再試'); }
   });
+}
+
+// ─ 在 LINE 裡、還沒綁定 Google：首頁問一次（以後再說＝7 天後再問，只記在這支手機）─
+const GASK_KEY = 'mtGoogleAskAt';
+async function maybeAskGoogle() {
+  try {
+    if (!lineIn() || !isInClientSafe()) return;
+    const last = Number(localStorage.getItem(GASK_KEY) || 0);
+    if (Date.now() - last < 7 * 86400e3) return;
+    const r = await meCall('googleStatus');
+    if (r.error || r.bound) return;
+    if (!document.getElementById('sMenu').classList.contains('active')) return;   // 已經離開首頁就不打擾
+    document.getElementById('gAsk').style.display = 'flex';
+  } catch (e) {}
+}
+function gAskLater() {
+  try { localStorage.setItem(GASK_KEY, String(Date.now())); } catch (e) {}
+  document.getElementById('gAsk').style.display = 'none';
+}
+function gAskNow() {
+  document.getElementById('gAsk').style.display = 'none';
+  acctBind();
 }
 
 // ─ 我的帳號（首頁右上角人形按鈕）─
