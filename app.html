@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：app.html　｜　放在 GitHub Pages：mountaintown-liff（畫面左下角的小字就是這裡的版本）
+ v2.44.0  2026-12-18 23:00  兼職劃假每一段只能用「可」或「休」一種，換另一種會提示並清掉目前的。
  v2.44.0  2026-12-18 22:40  劃假：已劃的日期再點一次直接取消（國定假日休也一樣）；調移選日期欄位不再超出螢幕。
  v2.44.0  2026-12-18 22:10  負責人劃假頁加「試用劃假」（正職／兼職，假資料，送出不存）；各頁上方返回鍵往下移（桌面版太靠上）。
  v2.44.0  2026-12-18 21:50  劃假頁：例假、特休、國定假日只算目前這一段，不再顯示「兩段合計」；送出按鈕說明只送出這一段。
@@ -2462,9 +2463,18 @@ function wishTrialOpen(type) {
   wishKeeps = wishData.periods.map(() => ({})); wishRests = wishData.periods.map(() => ({})); wishMoving = null;
   wishSel(0);
 }
+// 兼職每一段只能用一種畫法（可 或 休）；換另一種要先清掉目前劃的
+function wishPickSet(t) {
+  const other = t === '可' ? '休' : '可', n = wishCount(other);
+  if (n && wishPick !== t) {
+    if (!confirm('這一段已經劃了 ' + n + ' 天「' + (other === '可' ? '可以上班' : '不能上班') + '」。換成「' + (t === '可' ? '可以上班' : '不能上班') + '」會清掉這些日期，確定嗎？')) return;
+    Object.keys(wishMap).forEach(d => { if (wishMap[d] === other) delete wishMap[d]; });
+  }
+  wishPick = t; renderWish();
+}
 function wishSel(i) {
   wishIdx = i; wishMap = wishMaps[i]; wishSwap = wishSwaps[i]; wishKeep = wishKeeps[i]; wishRest = wishRests[i]; wishMoving = null;
-  wishPick = wishData.employment_type === '正職' ? '例假' : '可';
+  wishPick = wishData.employment_type === '正職' ? '例假' : (wishCount('休') && !wishCount('可') ? '休' : '可');
   renderWish();
 }
 // 這一段裡的國定假日（正職：預設照休，可換到別天或保留）
@@ -2522,7 +2532,7 @@ function renderWish() {
     h += wishHolidayCard();
   } else {
     h += '<div class="card"><div style="font-weight:600">選「可」或「休」，再點日期</div>' +
-      '<div class="wchips">' + ['可', '休'].map(t => '<div class="wchip' + (wishPick === t ? ' on' : '') + '" onclick="wishPick=\'' + t + '\';renderWish()">' + (t === '可' ? '可以上班' : '不能上班') + '</div>').join('') + '</div>' +
+      '<div class="wchips">' + ['可', '休'].map(t => '<div class="wchip' + (wishPick === t ? ' on' : '') + '" onclick="wishPickSet(\'' + t + '\')">' + (t === '可' ? '可以上班' : '不能上班') + '</div>').join('') + '</div>' +
       wishCal() +
       '<div style="font-size:13px;margin-top:10px">可以上班 ' + wishCount('可') + ' 天・不能上班 ' + wishCount('休') + ' 天</div>' +
       '<div style="font-size:12px;color:#999;margin-top:6px">有點「可」的人，只會排在「可」的日子；只點「不能上班」的人，除了這幾天都可能排班。再點一次同一天可以取消。</div>' +
@@ -2535,7 +2545,7 @@ function renderWish() {
 function wishTap(ds) {
   if (!wishP().open) return;
   if (wishData.employment_type !== '正職') {
-    if (wishMap[ds] === wishPick) delete wishMap[ds]; else wishMap[ds] = wishPick;
+    if (wishMap[ds] === wishPick) delete wishMap[ds]; else { if (wishCount(wishPick === '可' ? '休' : '可')) return toast('這一段已經用「' + (wishPick === '可' ? '不能上班' : '可以上班') + '」劃了，要換請先按上面的選項'); wishMap[ds] = wishPick; }
     renderWish(); return;
   }
   if (wishHol(ds)) { if (wishRest[ds]) { delete wishRest[ds]; return renderWish(); } wishSheet(ds); return; }   // 點國定假日那一格：已選休就再點取消；否則跳出選單，只有「國定假日」
