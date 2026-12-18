@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：app.html　｜　放在 GitHub Pages：mountaintown-liff（畫面左下角的小字就是這裡的版本）
+ v2.44.0  2026-12-19 00:00  負責人也看得到「請假換班 → 國定假日」分頁（試用，假資料，按了不送出）。
  v2.44.0  2026-12-18 23:30  請假換班「國定假日」分頁開放：調移（可選國定假日前後、備註代班）、再調移、改補休；班表已公告的要負責人核准（後端 holiday_keep_request、swap_request、swap_review 已更新）。
  v2.44.0  2026-12-18 23:00  兼職劃假每一段只能用「可」或「休」一種，換另一種會提示並清掉目前的。
  v2.44.0  2026-12-18 22:40  劃假：已劃的日期再點一次直接取消（國定假日休也一樣）；調移選日期欄位不再超出螢幕。
@@ -1600,13 +1601,25 @@ async function holidayChoose(id, c) {
 
 // ─ 請假換班「國定假日」：劃假截止後的調移／改補休（正職）─
 async function openHol() {
+  holTrial = false;
   if (rqTab !== 'hol') { show('sLeave'); setReqTab('hol'); return; }
   const box = document.getElementById('rqHolBox'); box.innerHTML = '<div class="hint" style="text-align:center">載入中…</div>';
+  if (window.myRole === '負責人') { holTrialLoad(); return; }
   try {
     const r = await staffCall('holidayMy');
     if (r.error) { box.innerHTML = '<div class="card">' + esc(r.error) + '</div>'; return; }
     hwData = r; renderHol();
   } catch (e) { box.innerHTML = '<div class="card">' + esc(e.message || e) + '</div>'; }
+}
+// 負責人試用「請假換班 → 國定假日」：假資料，按了不會送出
+let holTrial = false;
+function holTrialLoad() {
+  holTrial = true;
+  hwData = {rows: [], comp: [], pending: 0, holidays: [
+    {holiday_date: '2027-01-01', name: '開國紀念日', full: true, can_swap: true, swap: {swap_id: 'a', swap_date: '2027-01-08', status: '已同意', needs_review: false}, pending: null, keep: false, rest: false, scheduled: false},
+    {holiday_date: '2027-02-06', name: '除夕', full: true, can_swap: true, swap: null, pending: {swap_id: 'b', swap_date: '2027-02-20', kind: 'swap'}, keep: false, rest: true, scheduled: false},
+    {holiday_date: '2027-02-08', name: '春節', full: true, can_swap: true, swap: null, pending: null, keep: true, rest: false, scheduled: true}]};
+  renderHol();
 }
 function holStatus(x) {
   if (x.pending) return ['等核准：' + (x.pending.kind === 'keep' ? '改成補休' : '換到 ' + mdStr(x.pending.swap_date)) + '（班表已公告，等店長或負責人核准）', '#e65100'];
@@ -1618,7 +1631,7 @@ function holStatus(x) {
 }
 function renderHol() {
   const box = document.getElementById('rqHolBox'), list = (hwData.holidays || []).filter(x => x.can_swap);
-  let h = '<div class="hint" style="margin:6px 4px">國定假日可以調到別天休，或改成當天上班、之後補休。班表還沒公告前，改了就直接生效；已公告的日子要經店長或負責人核准。</div>';
+  let h = (holTrial ? '<div class="card" style="background:#fff6e0;font-size:13px">🧪 試用中：假資料，按了不會送出。</div>' : '') + '<div class="hint" style="margin:6px 4px">國定假日可以調到別天休，或改成當天上班、之後補休。班表還沒公告前，改了就直接生效；已公告的日子要經店長或負責人核准。</div>';
   if (!list.length) h += '<div class="card" style="text-align:center;color:#999">目前沒有可以調整的國定假日</div>';
   list.forEach(x => {
     const [st, col] = holStatus(x), d = x.holiday_date;
@@ -1647,6 +1660,7 @@ function holMoveOpen(hd) {
 }
 let holBusy = false;
 async function holCall(action, data, okMsg) {
+  if (holTrial && window.myRole === '負責人') { toast('試用：這是假資料，沒有真的送出', 3500); return true; }
   if (holBusy) return; holBusy = true;
   try {
     const r = await staffCall(action, data);
@@ -2265,7 +2279,7 @@ function openReq() {
   document.getElementById('rqLeave').style.display = 'none';
   document.getElementById('rqShx').style.display = 'none';
   document.getElementById('rqHol').style.display = 'none';
-  document.getElementById('rqTabH').style.display = HOL_TAB_READY && window.myLaborType === '正職' ? '' : 'none';   // 後端（改補休、核准）完成前先藏起來
+  document.getElementById('rqTabH').style.display = HOL_TAB_READY && (window.myLaborType === '正職' || window.myRole === '負責人') ? '' : 'none';   // 後端（改補休、核准）完成前先藏起來
   document.getElementById('rqHint').style.display = '';
   show('sLeave');
 }
