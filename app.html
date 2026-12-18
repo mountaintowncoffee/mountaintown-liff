@@ -148,7 +148,8 @@ input[type="date"].input,input[type="time"].input{-webkit-appearance:none;appear
 .hwbtns{display:flex;gap:8px;margin-top:8px}.hwbtns button{flex:1;padding:10px 0;border-radius:8px;border:1px solid var(--border);background:#fff;font-size:15px}
 .btn-mini{padding:8px 12px;border-radius:8px;border:1px solid var(--border);background:#fff;font-size:14px}
 .hwbtns button.on{background:var(--green);border-color:var(--green);color:#fff}.hwbtns button:disabled{opacity:.55}
-.wcal .wd.hol{box-shadow:inset 0 0 0 2px #e8908b}.wcal .wd.und{background:#fff0e6;box-shadow:inset 0 0 0 2px #f0a35e}.wcal .wd i{font-size:10px;font-style:normal;color:#d9534f;margin-top:1px}
+.wcal .wd.hol{box-shadow:inset 0 0 0 2px #e8908b}.wcal .wd i{font-size:9px;font-style:normal;color:#d9534f;margin-top:1px;white-space:nowrap}.wcal .wd.t國定假日 i{color:#fff}
+.wsheet{position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:9000;display:flex;align-items:flex-end;justify-content:center}.wsheet>div{background:#fff;border-radius:16px 16px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom,0px));width:100%;max-width:520px}.wsheet button.opt{display:flex;justify-content:space-between;width:100%;padding:13px 14px;margin-top:8px;border-radius:10px;border:1px solid var(--border);background:#fff;font-size:16px}.wsheet button.opt:disabled{opacity:.4}
 .wchips{display:flex;gap:6px;margin-top:8px}
 .wchip{flex:1;padding:8px 0;border-radius:8px;border:1px solid var(--border);background:#fff;text-align:center;font-size:14px;cursor:pointer}
 .wchip.on{border-color:var(--green);background:var(--green);color:#fff}
@@ -1533,8 +1534,8 @@ function holidayStatusText(x) {
   if (x.work) return [x.work.choice ? '排了班，已選「' + x.work.choice + '」' : '排了班，請在下方選「補休」或「領薪」', x.work.choice ? '#555' : '#e65100'];
   if (x.keep) return ['補休：當天上班、之後補休（排到班就自動記成補休；沒排到就照休）', '#2e7d32'];
   if (x.scheduled) return ['排了班', '#555'];
-  if (x.rest) return ['照休', '#555'];
-  return ['還沒決定：劃假時請選照休、補休或調移', '#e65100'];
+  if (x.rest) return ['休國定假日', '#555'];
+  return ['還沒決定：劃假時選休國定假日、補休或調移', '#e65100'];
 }
 function renderHoliday() {
   const r = hwData, box = document.getElementById('profHoliday');
@@ -2373,10 +2374,10 @@ function wishCal() {
     const t = wishMap[ds], dw = wdNum(ds), hol = wishHol(ds);
     let cls = t ? ' t' + t : '', label = t === '例假' ? '例' : t === '特休' ? '特' : t === '國定假日' ? '國' : t || '', sub = '';
     if (hol && full) {
-      if (wishKeep[ds]) { cls += ' hol'; sub = '補休'; }
-      else if (wishRest[ds]) { cls += ' hol'; sub = '照休'; }
+      if (wishRest[ds]) { cls += ' t國定假日 hol'; sub = '國定假日'; }
+      else if (wishKeep[ds]) { cls += ' hol'; sub = '補休'; }
       else if (wishSwap[ds]) { sub = '改上班'; }
-      else { cls += ' und'; sub = '待確認'; }
+      else { cls += ' hol'; sub = '國定假日'; }
     } else if (hol) { cls += ' hol'; sub = '雙倍'; }
     if (full && tgt[ds]) { cls += ' t國定假日'; label = '國'; }
     h += '<div class="wd' + (dw === 0 || dw === 6 ? ' we' : '') + cls + '" onclick="wishTap(\'' + ds + '\')">' +
@@ -2403,23 +2404,26 @@ function renderWish() {
     '・' + mdStr(p.publish_by) + ' 公告班表</div>' +
     (p.submitted_at ? '<div style="font-size:12px;color:#3d9a62;margin-top:4px">✅ 已送出（' + fmtTs(p.submitted_at) + '）</div>' : '<div style="font-size:12px;color:#e65100;margin-top:4px">尚未送出</div>') + '</div>';
   const hcN = (r.holiday_comp || []).length;
-  const chips = full ? (hcN || wishPeriodHols().length || wishCountAll('國定假日') ? ['例假', '特休', '國定假日'] : ['例假', '特休']) : ['可', '休'];
-  h += '<div class="card"><div style="font-weight:600">' + (full ? '選好假別，再點日期' : '選「可」或「休」，再點日期') + '</div>' +
-    '<div class="wchips">' + chips.map(t => '<div class="wchip' + (wishPick === t ? ' on' : '') + '" onclick="wishPick=\'' + t + '\';renderWish()">' + (t === '可' ? '可以上班' : t === '休' ? '不能上班' : t) + '</div>').join('') + '</div>' +
-    wishCal();
   if (full) {
-    const al = Math.floor(Number(r.annual_leave_min || 0) / 480 * 10) / 10;
-    h += '<div style="font-size:13px;margin-top:10px;line-height:1.7">例假：<b style="color:' + (wishCount('例假') > r.max_rest ? '#c62828' : 'inherit') + '">' + wishCount('例假') + '</b> / ' + r.max_rest + ' 天<br>' +
-      '特休：' + wishCount('特休') + ' 天' + (wishMaps.length > 1 ? '（兩段合計 ' + wishCountAll('特休') + ' 天，' : '（') + '可用 ' + al + ' 天）' +
-      '</div>' +
-      '<div style="font-size:12px;color:#999;margin-top:6px">每兩週休 4 天：你劃的 2 天是例假，另外 2 天休息日由店長依人力安排。特休、國定假日補休另外算。再點一次同一天可以取消。</div>';
+    const al = Math.floor(Number(r.annual_leave_min || 0) / 480 * 10) / 10, hols = wishPeriodHols();
+    const nKeep = hols.filter(x => wishKeep[x.date]).length, nSwap = hols.filter(x => wishSwap[x.date]).length, nRest = hols.filter(x => wishRest[x.date]).length;
+    const avail = hols.length - nKeep + hcN, used = nSwap + nRest + wishCountAll('國定假日');
+    h += '<div class="card"><div style="font-weight:600">點日期，再選假別</div>' + wishCal() +
+      '<div style="font-size:14px;margin-top:10px;line-height:1.8">例假：<b style="color:' + (wishCount('例假') > r.max_rest ? '#c62828' : 'inherit') + '">' + wishCount('例假') + '</b> / ' + r.max_rest + ' 天<br>' +
+      '特休：' + wishCount('特休') + ' 天' + (wishMaps.length > 1 ? '（兩段合計 ' + wishCountAll('特休') + ' 天，' : '（') + '可用 ' + al + ' 天）<br>' +
+      '國定假日：<b>' + used + '</b> / ' + avail + ' 天</div>' +
+      (hols.length || hcN ? '<div style="font-size:13px;color:#444;margin-top:4px;line-height:1.7">' +
+        hols.map(x => mdStr(x.date) + '（' + WDOW[wdNum(x.date)] + '）' + esc(x.name)).join('<br>') + (hols.length && hcN ? '<br>' : '') +
+        (r.holiday_comp || []).map(c => '補休 ' + mdStr(c.holiday_date) + ' ' + esc(c.name) + '・要在 ' + c.expires_on.replace(/-/g, '/') + ' 前休完').join('<br>') + '</div>' : '') + '</div>';
+    h += wishHolidayCard();
   } else {
-    h += '<div style="font-size:13px;margin-top:10px">可以上班 ' + wishCount('可') + ' 天・不能上班 ' + wishCount('休') + ' 天</div>' +
-      '<div style="font-size:12px;color:#999;margin-top:6px">有點「可」的人，只會排在「可」的日子；只點「不能上班」的人，除了這幾天都可能排班。再點一次同一天可以取消。</div>';
+    h += '<div class="card"><div style="font-weight:600">選「可」或「休」，再點日期</div>' +
+      '<div class="wchips">' + ['可', '休'].map(t => '<div class="wchip' + (wishPick === t ? ' on' : '') + '" onclick="wishPick=\'' + t + '\';renderWish()">' + (t === '可' ? '可以上班' : '不能上班') + '</div>').join('') + '</div>' +
+      wishCal() +
+      '<div style="font-size:13px;margin-top:10px">可以上班 ' + wishCount('可') + ' 天・不能上班 ' + wishCount('休') + ' 天</div>' +
+      '<div style="font-size:12px;color:#999;margin-top:6px">有點「可」的人，只會排在「可」的日子；只點「不能上班」的人，除了這幾天都可能排班。再點一次同一天可以取消。</div>' +
+      '<div style="font-size:12px;color:#BE5A34;margin-top:4px">紅框＝國定假日（上班領雙倍薪）</div></div>';
   }
-  h += full ? '<div style="font-size:12px;color:#d9534f;margin-top:4px">紅框＝國定假日（不會自動放假，要選照休、補休或調移）</div></div>'
-            : '<div style="font-size:12px;color:#BE5A34;margin-top:4px">紅框＝國定假日（上班領雙倍薪）</div></div>';
-  if (full) h += wishHolidayCard();
   h += '<button class="btn btn-primary" id="wishBtn" onclick="saveWish()"' + (p.open ? '' : ' disabled') + '>送出 ' + mdStr(p.start) + '–' + mdStr(p.end) + (p.submitted_at ? '（更新）' : '') + '</button>';
   if (r.periods.length > 1) h += '<div style="font-size:12px;color:#999;text-align:center;margin-top:6px">兩段要分別按送出</div>';
   box.innerHTML = h;
@@ -2430,40 +2434,77 @@ function wishTap(ds) {
     if (wishMap[ds] === wishPick) delete wishMap[ds]; else wishMap[ds] = wishPick;
     renderWish(); return;
   }
-  const tgt = wishSwapTargets();
-  if (wishHol(ds)) {   // 點的是這一段的國定假日本身：選「國定假日」＝補休（再點取消）；選例假、特休＝照休（再點取消）
-    const was = wishKeep[ds] ? 'keep' : wishRest[ds] ? 'rest' : wishSwap[ds] ? 'swap' : '';
-    const want = wishPick === '國定假日' ? 'keep' : 'rest';
-    if (was === want || was === 'swap') wishHolSet(ds, ''); else wishHolSet(ds, want);
+  if (wishHol(ds)) {   // 點國定假日那一格：直接休國定假日，再點一次取消
+    if (wishRest[ds]) wishHolSet(ds, ''); else wishHolSet(ds, 'rest');
     return;
   }
-  if (tgt[ds]) {       // 這天是國定假日換過來的休假日
-    if (wishPick !== '國定假日') return toast('這天是國定假日換過來的休假。要取消，先選「國定假日」再點一下');
-    delete wishSwap[tgt[ds]]; return renderWish();
-  }
-  if (wishPick === '國定假日') {
-    if (wishMap[ds] === '國定假日') { delete wishMap[ds]; return renderWish(); }
-    // 先用這一段的國定假日（還沒換、沒保留的），沒有再用補休
-    const free = wishMoving ? wishPeriodHols().find(x => x.date === wishMoving) : wishPeriodHols().find(x => !wishSwap[x.date] && !wishKeep[x.date] && !wishRest[x.date]);
-    if (free) { delete wishMap[ds]; delete wishKeep[free.date]; delete wishRest[free.date]; wishSwap[free.date] = ds; wishMoving = null; return renderWish(); }
-    if (wishCountAll('國定假日') >= (wishData.holiday_comp || []).length) return toast('沒有可用的國定假日了');
+  const tgt = wishSwapTargets();
+  if (tgt[ds]) { delete wishSwap[tgt[ds]]; return renderWish(); }   // 國定假日調移過來的休假日：再點一次取消調移
+  wishSheet(ds);
+}
+// 點日期之後，下方跳出可以選的假別
+function wishSheet(ds) {
+  const r = wishData, hols = wishPeriodHols(), comp = r.holiday_comp || [];
+  const nUsedH = hols.filter(x => wishSwap[x.date] || wishRest[x.date]).length;
+  const holLeft = (hols.length - hols.filter(x => wishKeep[x.date]).length + comp.length) - (nUsedH + wishCountAll('國定假日'));
+  const al = Math.floor(Number(r.annual_leave_min || 0) / 480 * 10) / 10, cur = wishMap[ds];
+  const restLeft = r.max_rest - wishCount('例假'), alLeft = al - wishCountAll('特休');
+  const opt = (t, left, unit) => '<button class="opt"' + (cur !== t && left <= 0 ? ' disabled' : '') + ' onclick="wishSheetPick(\'' + ds + '\',\'' + t + '\')"><span>' + t + (cur === t ? '　✓' : '') + '</span><span style="color:#444">還可以劃 ' + Math.max(Math.round(left * 10) / 10, 0) + ' ' + unit + '</span></button>';
+  const el = document.createElement('div'); el.className = 'wsheet'; el.id = 'wishSheet';
+  el.onclick = e => { if (e.target === el) el.remove(); };
+  el.innerHTML = '<div><div style="font-weight:700;font-size:17px">' + mdStr(ds) + '（' + WDOW[wdNum(ds)] + '）要劃什麼假？</div>' +
+    opt('例假', restLeft, '天') + opt('特休', alLeft, '天') + (hols.length || comp.length ? opt('國定假日', holLeft, '天') : '') +
+    (cur ? '<button class="opt" onclick="wishSheetPick(\'' + ds + '\',\'\')"><span>取消這天的假</span></button>' : '') +
+    '<button class="opt" style="justify-content:center;color:#444" onclick="document.getElementById(\'wishSheet\').remove()">關閉</button></div>';
+  document.body.appendChild(el);
+}
+function wishSheetPick(ds, t) {
+  const el = document.getElementById('wishSheet'); if (el) el.remove();
+  if (!t) { delete wishMap[ds]; return renderWish(); }
+  if (t === '國定假日') {
+    // 先用這一段還沒決定的國定假日（換到這天休），沒有再用補休
+    const free = wishPeriodHols().find(x => !wishSwap[x.date] && !wishKeep[x.date] && !wishRest[x.date]);
+    delete wishMap[ds];
+    if (free) { wishSwap[free.date] = ds; return renderWish(); }
     wishMap[ds] = '國定假日'; return renderWish();
   }
-  if (wishMap[ds] === wishPick) delete wishMap[ds]; else wishMap[ds] = wishPick;
-  renderWish();
+  wishMap[ds] = t; renderWish();
 }
 function wishHolSet(hd, mode) {
   if (!wishP().open) return;
-  delete wishSwap[hd]; delete wishKeep[hd]; delete wishRest[hd]; wishMoving = null;
+  delete wishSwap[hd]; delete wishKeep[hd]; delete wishRest[hd];
   if (mode === 'keep') wishKeep[hd] = true;
   if (mode === 'rest') wishRest[hd] = true;
   renderWish();
 }
-function wishHolMove(hd) {   // 調移：接著點這兩週要休的那天
+function holExpire(ds) { const d = new Date(ds + 'T12:00:00Z'); d.setUTCFullYear(d.getUTCFullYear() + 1); d.setUTCDate(d.getUTCDate() - 1); return d.toISOString().slice(0, 10).replace(/-/g, '/'); }
+function wishHolKeep(hd) {   // 補休：先記下來，告訴員工哪天以前要休完
+  wishHolSet(hd, 'keep');
+  toast('已記下補休：' + mdStr(hd) + ' 當天上班，補休要在 ' + holExpire(hd) + ' 前休完（按「送出」後生效）', 6000);
+}
+// 調移：讓員工選要改休哪一天
+function wishMoveOpen(hd) {
   if (!wishP().open) return;
-  delete wishKeep[hd]; delete wishRest[hd]; delete wishSwap[hd];
-  wishMoving = hd; wishPick = '國定假日'; renderWish();
-  toast('請點這兩週要休的那一天', 3500);
+  const c = document.getElementById('wishConfirm'); if (c) c.remove();
+  const p = wishP(), el = document.createElement('div'); el.className = 'wsheet'; el.id = 'wishMove';
+  el.innerHTML = '<div><div style="font-weight:700;font-size:17px">' + mdStr(hd) + ' 國定假日要調到哪一天休？</div>' +
+    '<div style="font-size:14px;color:#444;margin-top:6px">選這兩週（' + mdStr(p.start) + '–' + mdStr(p.end) + '）的一天，或之後同一年內的一天。' + mdStr(hd) + ' 當天改成上班。</div>' +
+    '<input type="date" id="wishMoveDate" min="' + p.start + '" max="' + hd.slice(0, 4) + '-12-31" value="' + (wishSwap[hd] || '') + '" style="width:100%;padding:12px;margin-top:12px;border:1px solid var(--border);border-radius:10px;font-size:16px">' +
+    '<button class="opt" style="justify-content:center;background:var(--green);color:#fff;border-color:var(--green)" onclick="wishMoveOk(\'' + hd + '\')">確定調移</button>' +
+    '<button class="opt" style="justify-content:center;color:#444" onclick="document.getElementById(\'wishMove\').remove()">取消</button></div>';
+  document.body.appendChild(el);
+}
+function wishMoveOk(hd) {
+  const v = (document.getElementById('wishMoveDate') || {}).value;
+  if (!v) return toast('請選要休的那一天');
+  if (v === hd) return toast('不能選國定假日當天');
+  if (wishHol(v) || (wishData.holidays || []).some(x => x.date === v && x.double_pay)) return toast('這天本身是國定假日，請選別天');
+  if (wishMap[v]) return toast(mdStr(v) + ' 已經劃了' + wishMap[v] + '，請選別天');
+  if (Object.keys(wishSwap).some(k => k !== hd && wishSwap[k] === v)) return toast(mdStr(v) + ' 已經是另一個國定假日的休假日');
+  if (v < taipeiToday()) return toast('已經過的日子不能選');
+  document.getElementById('wishMove').remove();
+  wishHolSet(hd, ''); wishSwap[hd] = v; renderWish();
+  toast(mdStr(hd) + ' 調移到 ' + mdStr(v) + '（按「送出」後生效）', 4000);
 }
 // 送出時還沒決定的國定假日：請員工確認要補休還是調移
 function wishUndecided() {
@@ -2474,44 +2515,32 @@ function wishConfirmHols() {
   let el = document.getElementById('wishConfirm');
   const list = wishUndecided();
   if (!list.length) { if (el) el.remove(); return saveWish(); }
-  if (!el) { el = document.createElement('div'); el.id = 'wishConfirm'; el.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9000;display:flex;align-items:center;justify-content:center;padding:20px'; document.body.appendChild(el); }
-  el.innerHTML = '<div style="background:#fff;border-radius:14px;padding:18px;max-width:380px;width:100%;max-height:85vh;overflow:auto">' +
-    '<div style="font-weight:700;font-size:16px;margin-bottom:6px">國定假日要怎麼處理？</div>' +
-    '<div style="font-size:13px;color:#666;line-height:1.6;margin-bottom:8px">國定假日不會自動放假。你沒有選「照休」，所以要確認：</div>' +
+  if (!el) { el = document.createElement('div'); el.id = 'wishConfirm'; el.className = 'wsheet'; document.body.appendChild(el); }
+  el.innerHTML = '<div><div style="font-weight:700;font-size:17px">國定假日要怎麼處理？</div>' +
+    '<div style="font-size:14px;color:#444;line-height:1.6;margin:6px 0">你還沒有選休國定假日。請確認要補休還是調移：</div>' +
     list.map(x => '<div class="hwrow"><div style="font-weight:600">' + mdStr(x.date) + '（' + WDOW[wdNum(x.date)] + '）' + esc(x.name) + '</div>' +
-      '<div class="hwbtns"><button onclick="wishConfirmSet(\'' + x.date + '\',\'keep\')">補休<br><span style="font-size:11px;color:#888">當天上班，之後補休</span></button>' +
-      '<button onclick="wishConfirmSet(\'' + x.date + '\',\'move\')">調移<br><span style="font-size:11px;color:#888">換到這兩週的另一天休</span></button></div></div>').join('') +
-    '<div style="text-align:center;margin-top:10px"><button class="btn-mini" onclick="document.getElementById(\'wishConfirm\').remove()">回去修改</button></div></div>';
+      '<div class="hwbtns"><button onclick="wishConfirmSet(\'' + x.date + '\',\'keep\')">補休<br><span style="font-size:12px;color:#444">當天上班，之後補休</span></button>' +
+      '<button onclick="wishConfirmSet(\'' + x.date + '\',\'move\')">調移<br><span style="font-size:12px;color:#444">改休這兩週的另一天</span></button></div></div>').join('') +
+    '<button class="opt" style="justify-content:center;color:#444" onclick="document.getElementById(\'wishConfirm\').remove()">回去修改</button></div>';
 }
 function wishConfirmSet(hd, mode) {
-  if (mode === 'keep') { wishHolSet(hd, 'keep'); wishConfirmHols(); }
-  else { document.getElementById('wishConfirm').remove(); wishHolMove(hd); }
+  if (mode === 'keep') { wishHolKeep(hd); wishConfirmHols(); }
+  else wishMoveOpen(hd);
 }
-// 劃假頁下方的國定假日：可用幾天、是哪幾天、已選幾天
+// 劃假頁下方：每個國定假日的調移、補休按鈕（點日期格＝休國定假日，所以沒有「照休」）
 function wishHolidayCard() {
-  const r = wishData, p = wishP(), hols = wishPeriodHols(), comp = r.holiday_comp || [];
-  if (!hols.length && !comp.length && !wishCountAll('國定假日')) return '';
-  const nKeep = hols.filter(x => wishKeep[x.date]).length, nSwap = hols.filter(x => wishSwap[x.date]).length, nRest = hols.filter(x => wishRest[x.date]).length;
-  const own = hols.length - nKeep, avail = own + comp.length, used = nSwap + nRest + wishCountAll('國定假日');
-  let h = '<div class="card"><div style="font-weight:600">國定假日</div>' +
-    '<div style="font-size:14px;margin-top:6px;line-height:1.7">可用 <b>' + avail + '</b> 天（這一段 ' + own + ' 天＋補休 ' + comp.length + ' 天）・已選 <b>' + used + '</b> 天・還剩 <b>' + Math.max(avail - used, 0) + '</b> 天</div>';
+  const p = wishP(), hols = wishPeriodHols();
+  if (!hols.length) return '';
+  let h = '<div class="card"><div style="font-weight:600">國定假日</div>';
   hols.forEach(x => {
-    const und = !wishSwap[x.date] && !wishKeep[x.date] && !wishRest[x.date];
-    const st = wishSwap[x.date] ? '調移：換到 ' + mdStr(wishSwap[x.date]) + '（' + WDOW[wdNum(wishSwap[x.date])] + '）休，' + mdStr(x.date) + ' 當天上班'
-      : wishKeep[x.date] ? '補休：當天上班，之後補休' : wishRest[x.date] ? '照休（放假）' : '還沒決定：請選照休、補休或調移';
+    const st = wishRest[x.date] ? '休國定假日' : wishSwap[x.date] ? '調移：換到 ' + mdStr(wishSwap[x.date]) + '（' + WDOW[wdNum(wishSwap[x.date])] + '）休，' + mdStr(x.date) + ' 當天上班'
+      : wishKeep[x.date] ? '補休：' + mdStr(x.date) + ' 當天上班，補休要在 ' + holExpire(x.date) + ' 前休完' : '還沒決定：點上面的日期格休國定假日，或選調移、補休';
     h += '<div class="hwrow"><div style="font-weight:600">' + mdStr(x.date) + '（' + WDOW[wdNum(x.date)] + '）' + esc(x.name) + '</div>' +
-      '<div style="font-size:13px;color:' + (und ? '#e65100' : wishRest[x.date] ? '#555' : '#2e7d32') + ';margin-top:2px">' + st + '</div>' +
-      (p.open ? '<div class="hwbtns"><button class="' + (wishRest[x.date] ? 'on' : '') + '" onclick="wishHolSet(\'' + x.date + '\',\'rest\')">照休</button>' +
-        '<button class="' + (wishKeep[x.date] ? 'on' : '') + '" onclick="wishHolSet(\'' + x.date + '\',\'keep\')">補休</button>' +
-        '<button class="' + (wishSwap[x.date] ? 'on' : '') + '" onclick="wishHolMove(\'' + x.date + '\')">調移</button></div>' : '') + '</div>';
+      '<div style="font-size:14px;color:#444;margin-top:2px">' + st + '</div>' +
+      (p.open ? '<div class="hwbtns"><button class="' + (wishSwap[x.date] ? 'on' : '') + '" onclick="wishMoveOpen(\'' + x.date + '\')">調移</button>' +
+        '<button class="' + (wishKeep[x.date] ? 'on' : '') + '" onclick="wishHolKeep(\'' + x.date + '\')">補休</button></div>' : '') + '</div>';
   });
-  comp.forEach(c => {
-    h += '<div class="hwrow"><div style="font-weight:600">補休：' + mdStr(c.holiday_date) + ' ' + esc(c.name) + '</div>' +
-      '<div style="font-size:13px;color:#555;margin-top:2px">可休到 ' + c.expires_on.replace(/-/g, '/') + (c.worked ? '' : '（出勤後才成立）') + '</div></div>';
-  });
-  h += '<div class="hint" style="margin-top:6px">國定假日不會自動放假，每一個都要決定：<br>・照休：當天放假。<br>・補休：當天上班，班表發布後自動記成補休，一年內用假別「國定假日」休掉；沒被排到上班就照常放假。' +
-    '<br>・調移：按「調移」再點這兩週要休的那天（可以在國定假日之前或之後），國定假日當天改成上班。</div></div>';
-  return h;
+  return h + '</div>';
 }
 async function saveWish() {
   const r = wishData;
