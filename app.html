@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：app.html　｜　放在 GitHub Pages：mountaintown-liff（畫面左下角的小字就是這裡的版本）
+ v2.44.2  2026-12-19 00:30  國定假日調移：日期欄位加標題與框線、代班人改下拉選單；薪資休假 2027 年起不再顯示「餘假」。
  v2.44.1  2026-12-19 00:10  只改左下角版本號（方便確認有沒有更新到最新）。
  v2.44.0  2026-12-19 00:00  負責人也看得到「請假換班 → 國定假日」分頁（試用，假資料，按了不送出）。
  v2.44.0  2026-12-18 23:30  請假換班「國定假日」分頁開放：調移（可選國定假日前後、備註代班）、再調移、改補休；班表已公告的要負責人核准（後端 holiday_keep_request、swap_request、swap_review 已更新）。
@@ -487,7 +488,7 @@ input[type="date"].input,input[type="time"].input{-webkit-appearance:none;appear
 </div>
 
 <div class="toast" id="toast"></div>
-<div style="position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) - 10px);left:30px;font-size:9px;color:#ccc;pointer-events:none;z-index:10000">v2.44.1</div>
+<div style="position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) - 10px);left:30px;font-size:9px;color:#ccc;pointer-events:none;z-index:10000">v2.44.2</div>
 
 <script>
 const LIFF_ID = '2011700774-SyRPvpY4';
@@ -655,7 +656,7 @@ function renderProfile() {
 
   // 休假統計
   html += '<div class="card"><div class="ps-h"><span>休假統計</span></div>';
-  r.stats.forEach(s => {
+  r.stats.filter(s => !(s.type === '餘假' && taipeiToday() >= '2027-01-01')).forEach(s => {
     const has = s.items.length > 0;
     const open = has && PROF_TYPES_OPEN[s.type];
     let sub = s.type === '特休' ? '期間 ' + s.range.replace(/-/g, '/') : '';
@@ -1647,14 +1648,19 @@ function renderHol() {
   });
   box.innerHTML = h;
 }
-function holMoveOpen(hd) {
+async function holMoveOpen(hd) {
   const x = (hwData.holidays || []).find(z => z.holiday_date === hd), t = taipeiToday(), tm = new Date(Date.parse(t) + 864e5).toISOString().slice(0, 10);
+  const emps = (await ensureEmpList()).filter(e => e.employee_id !== window.myEmployeeId);
   const el = document.createElement('div'); el.className = 'wsheet'; el.id = 'holMove';
+  const fld = 'width:100%;padding:12px;border:1.5px solid #BE5A34;border-radius:10px;font-size:16px;background:#fff;color:#222';
   el.innerHTML = '<div><div style="font-weight:700;font-size:17px">' + mdStr(hd) + ' ' + esc(x.name) + (x.swap ? ' 要再調到哪天休？' : ' 要調到哪天休？') + '</div>' +
     '<div style="font-size:14px;color:#444;margin-top:6px;line-height:1.6">可選今天之後、' + hd.slice(0, 4) + ' 年內的一天。' + mdStr(hd) + ' 改成上班' +
-    (x.swap ? '，原本休的 ' + mdStr(x.swap.swap_date) + ' 改成上班' : '') + '。<br>新的休假日如果班表已公告，要經負責人核准，請在下面寫有沒有人可以代班。</div>' +
-    '<input type="date" id="holMoveDate" min="' + tm + '" max="' + hd.slice(0, 4) + '-12-31" style="width:100%;padding:12px;margin-top:12px;border:1px solid var(--border);border-radius:10px;font-size:16px">' +
-    '<input type="text" id="holMoveNote" maxlength="100" placeholder="代班人或原因（選填）" style="width:100%;padding:12px;margin-top:8px;border:1px solid var(--border);border-radius:10px;font-size:16px">' +
+    (x.swap ? '，原本休的 ' + mdStr(x.swap.swap_date) + ' 改成上班' : '') + '。新的休假日如果班表已公告，要經負責人核准。</div>' +
+    '<div style="font-size:14px;font-weight:600;margin:12px 0 4px">① 要休的日期（點下面的欄位選日期）</div>' +
+    '<input type="date" id="holMoveDate" min="' + tm + '" max="' + hd.slice(0, 4) + '-12-31" style="' + fld + '">' +
+    '<div style="font-size:14px;font-weight:600;margin:12px 0 4px">② 代班人</div>' +
+    '<select id="holMoveCov" style="' + fld + '"><option value="">不用代班／還沒找到</option>' +
+    emps.map(e => '<option value="' + esc(e.name) + '">' + esc(e.name) + '</option>').join('') + '</select>' +
     '<button class="opt" style="justify-content:center;background:var(--green);color:#fff;border-color:var(--green)" onclick="holMoveOk(\'' + hd + '\')">送出調移</button>' +
     '<button class="opt" style="justify-content:center;color:#444" onclick="document.getElementById(\'holMove\').remove()">取消</button></div>';
   document.body.appendChild(el);
@@ -1672,7 +1678,7 @@ async function holCall(action, data, okMsg) {
 }
 async function openHolReload() { const r = await staffCall('holidayMy'); if (!r.error) { hwData = r; renderHol(); } }
 async function holMoveOk(hd) {
-  const v = document.getElementById('holMoveDate').value, note = document.getElementById('holMoveNote').value.trim();
+  const v = document.getElementById('holMoveDate').value, cov = document.getElementById('holMoveCov').value, note = cov ? '代班：' + cov : '';
   if (!v) return toast('請選要休的那一天');
   if (v === hd) return toast('不能選國定假日當天');
   if (v <= taipeiToday()) return toast('只能選今天之後的日子');
