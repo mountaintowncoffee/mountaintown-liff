@@ -2,6 +2,8 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：app.html　｜　放在 GitHub Pages：mountaintown-liff（畫面左下角的小字就是這裡的版本）
+ v2.40.2  2026-12-18 18:30  從手機桌面圖示打開（主畫面網頁 App）時只顯示「用 Google 登入」：LINE 登入完會被丟回 Safari，登入存在 Safari 不在桌面 App，
+                             所以每次打開都要重登；Google 登入在桌面 App 裡完成、存 30 天
  v2.40.1  2026-12-18 17:50  修正：從 LINE 登入頁回來時 LINE 回「invalid authorization code」（登入碼已失效，例如重新整理或從手機桌面打開），
                              以前會停在「載入失敗」，按重新載入又帶著同一個失效的碼，一直失敗；現在清掉網址上的碼，回到登入畫面可再按一次 LINE 或改用 Google
  v2.40.0  2026-12-18 03:00  負責人 12/18「可以寫」：首頁的「我的帳號」卡片改成標題列右上角的人形按鈕，點進去是「我的帳號」頁；
@@ -461,7 +463,7 @@ input[type="date"].input,input[type="time"].input{-webkit-appearance:none;appear
 </div>
 
 <div class="toast" id="toast"></div>
-<div style="position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) - 10px);left:30px;font-size:9px;color:#ccc;pointer-events:none;z-index:10000">v2.40.1</div>
+<div style="position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) - 10px);left:30px;font-size:9px;color:#ccc;pointer-events:none;z-index:10000">v2.40.2</div>
 
 <script>
 const LIFF_ID = '2011700774-SyRPvpY4';
@@ -947,11 +949,14 @@ async function googleCall(action, data) {
   return r.json();
 }
 function saveG(r) { try { localStorage.setItem(GKEY, JSON.stringify({token: r.sessionToken, exp: r.expiresAt, email: r.email})); } catch (e) {} }
+// 從手機桌面圖示打開（主畫面網頁 App）
+function isHomeScreenApp() { try { return navigator.standalone === true || matchMedia('(display-mode: standalone)').matches; } catch (e) { return false; } }
 function showLoginChoice(msg) {
   if (document.getElementById('sLogin').classList.contains('active')) return;
-  document.getElementById('loginSub').textContent = '請選擇登入方式';
-  document.getElementById('loginMsg').textContent = msg || '';
-  document.getElementById('btnLineLogin').style.display = '';
+  const home = isHomeScreenApp();
+  document.getElementById('loginSub').textContent = home ? '請用 Google 登入' : '請選擇登入方式';
+  document.getElementById('loginMsg').textContent = msg || (home ? '從手機桌面打開時請用 Google 登入，30 天內不用再登入。（LINE 登入完會跳回 Safari，桌面這裡記不住）' : '');
+  document.getElementById('btnLineLogin').style.display = home ? 'none' : '';
   loginErr('');
   show('sLogin');
   renderGoogleBtn(async (cred) => {
