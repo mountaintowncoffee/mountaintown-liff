@@ -2,6 +2,8 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：app.html　｜　放在 GitHub Pages：mountaintown-liff（畫面左下角的小字就是這裡的版本）
+ v2.40.1  2026-12-18 17:50  修正：從 LINE 登入頁回來時 LINE 回「invalid authorization code」（登入碼已失效，例如重新整理或從手機桌面打開），
+                             以前會停在「載入失敗」，按重新載入又帶著同一個失效的碼，一直失敗；現在清掉網址上的碼，回到登入畫面可再按一次 LINE 或改用 Google
  v2.40.0  2026-12-18 03:00  負責人 12/18「可以寫」：首頁的「我的帳號」卡片改成標題列右上角的人形按鈕，點進去是「我的帳號」頁；
                              打卡時告訴 clock 是否在 LINE 裡（記錄打卡方式）；負責人在「班表 → 我的班表」看員工時，每筆打卡顯示地點與打卡方式（例如 LINE・iPhone）
  v2.39.0  2026-12-18 01:50  Google 登入（負責人 12/18「可以寫」）：首頁下方「我的帳號」可綁定 Google 帳號（在 LINE 裡按會跳到手機瀏覽器完成，Google 不允許在 LINE 裡登入）、
@@ -459,7 +461,7 @@ input[type="date"].input,input[type="time"].input{-webkit-appearance:none;appear
 </div>
 
 <div class="toast" id="toast"></div>
-<div style="position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) - 10px);left:30px;font-size:9px;color:#ccc;pointer-events:none;z-index:10000">v2.40.0</div>
+<div style="position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) - 10px);left:30px;font-size:9px;color:#ccc;pointer-events:none;z-index:10000">v2.40.1</div>
 
 <script>
 const LIFF_ID = '2011700774-SyRPvpY4';
@@ -475,6 +477,13 @@ function gSession() {
 }
 function gClear() { try { localStorage.removeItem(GKEY); } catch (e) {} }
 function lineIn() { try { return liff.isLoggedIn(); } catch (e) { return false; } }
+function isInClientSafe() { try { return liff.isInClient(); } catch (e) { return /Line\//i.test(navigator.userAgent); } }
+// 清掉網址上 LINE 登入帶回來的參數和 LIFF 的登入暫存，避免重新整理又用同一個失效的登入碼
+function cleanLoginUrl() {
+  try { history.replaceState(null, '', location.origin + location.pathname); } catch (e) {}
+  try { Object.keys(localStorage).filter(k => k.indexOf('LIFF_STORE:' + LIFF_ID + ':loginTmp') === 0).forEach(k => localStorage.removeItem(k)); } catch (e) {}
+  try { sessionStorage.removeItem('mtLoginTry'); sessionStorage.removeItem('mtManualTried'); } catch (e) {}
+}
 
 let clockTimer = null, busy = false, attY = 0, attM = 0;
 
@@ -845,8 +854,18 @@ async function init() {
     const q0 = new URLSearchParams(location.search);          // liff.init 會清掉網址參數，先記下來
     const back = {code: q0.has('code'), error: q0.get('error')};
     gbindTicket = q0.get('gbind');
-    await Promise.race([liff.init({liffId: LIFF_ID}),
-      new Promise((_, rej) => setTimeout(() => rej(new Error('連線 LINE 逾時')), 20000))]);
+    try {
+      await Promise.race([liff.init({liffId: LIFF_ID}),
+        new Promise((_, rej) => setTimeout(() => rej(new Error('連線 LINE 逾時')), 20000))]);
+    } catch (e) {
+      // 從 LINE 登入頁帶著登入碼回來，但碼已失效（只能用一次）：清掉網址上的碼與 LIFF 暫存，回到登入畫面
+      if ((back.code || back.error || q0.has('liffClientId')) && !isInClientSafe()) {
+        cleanLoginUrl();
+        showLoginChoice('LINE 登入沒有成功（' + (e.message || e) + '）。請再按一次「用 LINE 登入」，或改用 Google 登入。');
+        return;
+      }
+      throw e;
+    }
     if (gbindTicket) { try { history.replaceState(null, '', location.pathname); } catch (e) {} showGoogleBind(); return; }
     if (!liff.isLoggedIn()) {
       if (!liff.isInClient() && gSession()) { await afterLogin(); return; }
@@ -870,7 +889,7 @@ async function init() {
   } catch (e) {
     document.getElementById('sLoading').innerHTML =
       '<div style="padding:24px;color:#c62828;text-align:center">載入失敗（' + esc(curStep) + '）：' + esc(e.message || e) +
-      '<div style="margin-top:16px"><button class="btn btn-primary" onclick="location.reload()">重新載入</button></div></div>';
+      '<div style="margin-top:16px"><button class="btn btn-primary" onclick="location.replace(location.origin + location.pathname)">重新載入</button></div></div>';
   }
 }
 
@@ -897,7 +916,7 @@ async function afterLogin() {
   } catch (e) {
     document.getElementById('sLoading').innerHTML =
       '<div style="padding:24px;color:#c62828;text-align:center">載入失敗（' + esc(curStep) + '）：' + esc(e.message || e) +
-      '<div style="margin-top:16px"><button class="btn btn-primary" onclick="location.reload()">重新載入</button></div></div>';
+      '<div style="margin-top:16px"><button class="btn btn-primary" onclick="location.replace(location.origin + location.pathname)">重新載入</button></div></div>';
   }
 }
 
@@ -928,10 +947,10 @@ async function googleCall(action, data) {
   return r.json();
 }
 function saveG(r) { try { localStorage.setItem(GKEY, JSON.stringify({token: r.sessionToken, exp: r.expiresAt, email: r.email})); } catch (e) {} }
-function showLoginChoice() {
+function showLoginChoice(msg) {
   if (document.getElementById('sLogin').classList.contains('active')) return;
   document.getElementById('loginSub').textContent = '請選擇登入方式';
-  document.getElementById('loginMsg').textContent = '';
+  document.getElementById('loginMsg').textContent = msg || '';
   document.getElementById('btnLineLogin').style.display = '';
   loginErr('');
   show('sLogin');
