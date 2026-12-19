@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：app.html　｜　放在 GitHub Pages：mountaintown-liff（畫面左下角的小字就是這裡的版本）
+ v2.44.5  2026-12-19 15:40  加桌面圖示（白花貓）和桌面名稱「貓燙員工系統」：Safari 加入主畫面會用新圖示。
  v2.44.4  2026-12-19 01:10  國定假日：拿掉「改回休國定假日」按鈕，改成再調移時可以直接選回原本的國定假日（規則和再調移一樣）。
  v2.44.3  2026-12-19 00:50  請假換班國定假日：已調移或已選補休的多「改回休國定假日」按鈕（公告後要核准）。
  v2.44.2  2026-12-19 00:30  國定假日調移：日期欄位加標題與框線、代班人改下拉選單；薪資休假 2027 年起不再顯示「餘假」。
@@ -87,6 +88,10 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="512x512" href="icon-512.png">
+<meta name="apple-mobile-web-app-title" content="貓燙員工系統">
+<meta name="application-name" content="貓燙員工系統">
 <title>貓燙員工系統</title>
 <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
 <script src="https://accounts.google.com/gsi/client" async></script>
@@ -490,7 +495,7 @@ input[type="date"].input,input[type="time"].input{-webkit-appearance:none;appear
 </div>
 
 <div class="toast" id="toast"></div>
-<div style="position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) - 10px);left:30px;font-size:9px;color:#ccc;pointer-events:none;z-index:10000">v2.44.4</div>
+<div style="position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) - 10px);left:30px;font-size:9px;color:#ccc;pointer-events:none;z-index:10000">v2.44.5</div>
 
 <script>
 const LIFF_ID = '2011700774-SyRPvpY4';
