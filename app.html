@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：app.html　｜　放在 GitHub Pages：mountaintown-liff（畫面左下角的小字就是這裡的版本）
+ v2.45.0  2026-12-21 18:40  員工基本資料（負責人 12/21「可以寫」）：還沒填的員工一進首頁會跳出「請更新基本資料」，填姓名、生日、地址、身分證字號、電話、緊急聯絡人（可稍後再填，下次開啟再提醒）；之後可到右上角「我的帳號」→「基本資料」修改。身分證字號存進去就只顯示遮掉的版本。後端 staff 2026-12-21-01 profileBasicGet／profileBasicSave。
  v2.44.5  2026-12-19 15:40  加桌面圖示（白花貓）和桌面名稱「貓燙員工系統」：Safari 加入主畫面會用新圖示。
  v2.44.4  2026-12-19 01:10  國定假日：拿掉「改回休國定假日」按鈕，改成再調移時可以直接選回原本的國定假日（規則和再調移一樣）。
  v2.44.3  2026-12-19 00:50  請假換班國定假日：已調移或已選補休的多「改回休國定假日」按鈕（公告後要核准）。
@@ -306,6 +307,22 @@ input[type="date"].input,input[type="time"].input{-webkit-appearance:none;appear
   </div>
 </div>
 
+<!-- 基本資料（新員工、未填的人一進首頁會跳出；也可從「我的帳號」進來修改）-->
+<div class="screen" id="sProfile">
+  <div class="header"><div class="header-wrap"><button class="back" onclick="show('sMenu')">‹</button><div class="header-title">基本資料</div></div></div>
+  <div class="content"><div class="card" style="font-size:14px">
+    <div id="pfNote" style="color:#666;margin-bottom:10px">薪資、勞健保與生日禮金會用到，只有你和負責人看得到。</div>
+    <div class="form-group"><label class="label">姓名（身分證上的姓名）</label><input class="input" id="pfName" maxlength="40"></div>
+    <div class="form-group"><label class="label">生日</label><input type="date" class="input" id="pfBirth"></div>
+    <div class="form-group"><label class="label">戶籍或通訊地址</label><input class="input" id="pfAddr" maxlength="120"></div>
+    <div class="form-group"><label class="label">身分證（居留證）字號</label><input class="input" id="pfNid" maxlength="10" autocapitalize="characters" autocomplete="off"><div id="pfNidHint" style="font-size:12px;color:#999;margin-top:4px"></div></div>
+    <div class="form-group"><label class="label">聯絡電話</label><input type="tel" class="input" id="pfPhone" maxlength="20"></div>
+    <div class="form-group"><label class="label">緊急聯絡人姓名（選填）</label><input class="input" id="pfEName" maxlength="40"></div>
+    <div class="form-group"><label class="label">緊急聯絡人電話（選填）</label><input type="tel" class="input" id="pfEPhone" maxlength="20"></div>
+    <div class="btn-row"><button class="btn btn-primary" id="pfSave" onclick="saveProfile()">儲存</button><button class="btn btn-secondary" id="pfLater" style="display:none" onclick="show('sMenu')">稍後再填</button></div>
+  </div></div>
+</div>
+
 <!-- 我的帳號（首頁右上角人形按鈕）-->
 <div class="screen" id="sAcct">
   <div class="header"><div class="header-wrap"><button class="back" onclick="show('sMenu')">‹</button><div class="header-title">我的帳號</div></div></div>
@@ -495,7 +512,7 @@ input[type="date"].input,input[type="time"].input{-webkit-appearance:none;appear
 </div>
 
 <div class="toast" id="toast"></div>
-<div style="position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) - 10px);left:30px;font-size:9px;color:#ccc;pointer-events:none;z-index:10000">v2.44.5</div>
+<div style="position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) - 10px);left:30px;font-size:9px;color:#ccc;pointer-events:none;z-index:10000">v2.45.0</div>
 
 <script>
 const LIFF_ID = '2011700774-SyRPvpY4';
@@ -942,6 +959,7 @@ async function afterLogin() {
       loadHolidayBanner();
       loadOvertimeBanner();
       maybeAskGoogle();
+      maybeAskProfile(r.employee);
     } else {
       const sel = document.getElementById('bindSel');
       (r.unboundList || []).forEach(n => {
@@ -1050,6 +1068,46 @@ function gAskNow() {
   acctBind();
 }
 
+// ─ 基本資料 ─
+async function openProfile(forced) {
+  show('sProfile');
+  document.getElementById('pfLater').style.display = forced ? '' : 'none';
+  document.getElementById('pfNote').textContent = forced ? '請先更新你的基本資料。薪資、勞健保與生日禮金會用到，只有你和負責人看得到。' : '薪資、勞健保與生日禮金會用到，只有你和負責人看得到。';
+  try {
+    const r = await meCall('profileBasicGet');
+    if (r.error) { toast('❌ ' + r.error, 4000); return; }
+    document.getElementById('pfName').value = r.full_name || r.employee_name || '';
+    document.getElementById('pfBirth').value = r.birthday || '';
+    document.getElementById('pfAddr').value = r.address || '';
+    document.getElementById('pfNid').value = '';
+    document.getElementById('pfNidHint').textContent = r.national_id_masked ? '已填：' + r.national_id_masked + '（不改就留空）' : '';
+    document.getElementById('pfPhone').value = r.phone || '';
+    document.getElementById('pfEName').value = r.emergency_name || '';
+    document.getElementById('pfEPhone').value = r.emergency_phone || '';
+  } catch (e) { toast('讀取失敗：' + (e.message || e), 4000); }
+}
+async function saveProfile() {
+  const g = id => document.getElementById(id).value.trim();
+  const btn = document.getElementById('pfSave'); btn.disabled = true;
+  try {
+    const r = await meCall('profileBasicSave', {full_name: g('pfName'), birthday: g('pfBirth'), address: g('pfAddr'), national_id: g('pfNid'),
+      phone: g('pfPhone'), emergency_name: g('pfEName'), emergency_phone: g('pfEPhone')});
+    if (r.error) { toast('❌ ' + r.error, 4500); return; }
+    toast('✅ 已儲存');
+    show('sMenu');
+  } catch (e) { toast('儲存失敗：' + (e.message || e), 4500); }
+  finally { btn.disabled = false; }
+}
+async function maybeAskProfile(emp) {
+  try {
+    if (emp && emp.role === '負責人') return;
+    const r = await meCall('profileBasicGet');
+    if (r.error || r.completed) return;
+    if (!document.getElementById('sMenu').classList.contains('active')) return;
+    openProfile(true);
+  } catch (e) {}
+}
+
 // ─ 我的帳號（首頁右上角人形按鈕）─
 function openAcct() { show('sAcct'); loadAcct(); }
 async function loadAcct() {
@@ -1059,7 +1117,7 @@ async function loadAcct() {
     const r = await meCall('googleStatus');
     if (r.error) { box.textContent = r.error; return; }
     const g = gSession(), viaGoogle = !lineIn() && !!g;
-    let h = '<div style="margin-bottom:8px">登入方式：' + (viaGoogle ? 'Google（' + esc(g.email) + '，' + new Date(g.exp).toLocaleDateString('zh-TW') + ' 前有效）' : 'LINE') + '</div>';
+    let h = '<div style="margin-bottom:10px"><button class="btn btn-secondary" onclick="openProfile(false)">基本資料（姓名、生日、地址、身分證…）</button></div><div style="margin-bottom:8px">登入方式：' + (viaGoogle ? 'Google（' + esc(g.email) + '，' + new Date(g.exp).toLocaleDateString('zh-TW') + ' 前有效）' : 'LINE') + '</div>';
     if (r.bound) {
       h += '<div style="margin-bottom:8px">已綁定 Google：' + esc(r.email) + '</div>' +
         '<div class="btn-row">' +
