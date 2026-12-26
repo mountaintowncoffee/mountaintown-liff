@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：app.html　｜　放在 GitHub Pages：mountaintown-liff（畫面左下角的小字就是這裡的版本）
+ v2.52.0  2026-12-27 04:25  負責人 12/27「可以寫」：首頁多「文件簽署」（看全文、同意電子簽署、手寫簽名、改簽紙本、下載），有待簽文件時首頁顯示提示卡；程式在 doc-sign.js
  v2.51.0  2026-12-27 05:00  補助線上申請（負責人 12/27「可以寫」）：「薪資休假」加「補助申請」（正職滿 6 個月）：運動單次費用、長期會費（收據傳一次，每月 1 張現場照片）、休假活動；負責人在「審核」核准或退回、看照片；負責人在「薪資休假」可試用（假資料）。後端 staff 2026-12-27-02。
  v2.50.0  2026-12-27 03:45  負責人「可以寫」：新人綁定改輸入 6 位數邀請碼（原本是選姓名），輸入後先問「你是○○嗎」再綁定（後端 staff 2026-12-27-01）。
  v2.49.0  2026-12-26 18:10  負責人 12/26：打卡頁「＋ 補卡」改成白底的「補卡申請」，下方分頁「補卡申請」改叫「補卡紀錄」。
@@ -293,6 +294,7 @@ input[type="date"].input,input[type="time"].input{-webkit-appearance:none;appear
   <div class="header" style="position:relative"><div class="header-title">貓燙員工系統</div><div class="header-sub" id="welcome">歡迎回來</div>
     <button class="acct-btn" onclick="openAcct()" aria-label="我的帳號"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4.2"/><path d="M3.5 21c0-4.4 3.8-7.5 8.5-7.5s8.5 3.1 8.5 7.5z"/></svg></button></div>
   <div class="content">
+    <div class="hwcard" id="docBanner" style="display:none" onclick="openDocs()"></div>
     <div class="hwcard" id="hwBanner" style="display:none" onclick="openProfile()"></div>
     <div class="hwcard" id="otBanner" style="display:none" onclick="openOvertime()"></div>
     <div class="menu-grid">
@@ -301,6 +303,7 @@ input[type="date"].input,input[type="time"].input{-webkit-appearance:none;appear
       <div class="menu-item" onclick="openReq()"><div class="menu-icon">📝</div><div class="menu-name">請假換班</div><div class="menu-sub">請假、和同事換班</div></div>
       <div class="menu-item" onclick="openWish()"><div class="menu-icon">✍️</div><div class="menu-name">劃假</div><div class="menu-sub">下兩週例假、可上班日</div></div>
       <div class="menu-item" onclick="openProfile()"><div class="menu-icon">💰</div><div class="menu-name">薪資休假</div><div class="menu-sub">薪資單、休假統計</div></div>
+      <div class="menu-item" onclick="openDocs()"><div class="menu-icon">📄</div><div class="menu-name">文件簽署</div><div class="menu-sub">約定書、確認書</div></div>
       <div class="menu-item" id="menuReview" style="display:none" onclick="openReview()"><div class="menu-icon">🗂️</div><div class="menu-name">審核</div><div class="menu-sub">待審核、已審核</div></div>
       <div class="menu-item" id="menuAnomaly" style="display:none" onclick="openAnomalies()"><div class="menu-icon">🔎</div><div class="menu-name">異常清單</div><div class="menu-sub">月底核對</div></div>
     </div>
@@ -535,7 +538,7 @@ input[type="date"].input,input[type="time"].input{-webkit-appearance:none;appear
 </div>
 
 <div class="toast" id="toast"></div>
-<div style="position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) - 10px);left:30px;font-size:9px;color:#ccc;pointer-events:none;z-index:10000">v2.51.0</div>
+<div style="position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) - 10px);left:30px;font-size:9px;color:#ccc;pointer-events:none;z-index:10000">v2.52.0</div>
 
 <script>
 const LIFF_ID = '2011700774-SyRPvpY4';
@@ -982,6 +985,7 @@ async function afterLogin() {
       show('sMenu');
       loadHolidayBanner();
       loadOvertimeBanner();
+      if (window.loadDocBanner) loadDocBanner();
       maybeAskGoogle();
       maybeAskProfile(r.employee);
     } else {
@@ -3116,5 +3120,6 @@ function renderWishOverview(r) {
   box.innerHTML = h + '</div>';
 }
 </script>
+<script src="doc-sign.js?v=2026-12-27-01"></script>
 </body>
 </html>
