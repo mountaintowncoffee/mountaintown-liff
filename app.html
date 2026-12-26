@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：app.html　｜　放在 GitHub Pages：mountaintown-liff（畫面左下角的小字就是這裡的版本）
+ v2.48.1  2026-12-26 18:05  修「薪資休假」打開變成「基本資料」：兩個功能同名（openProfile），後寫的蓋掉前面的；基本資料那個改名 openBasicInfo
  v2.48.0  2026-12-26 18:00  負責人 12/26「可以寫」：補卡改成獨立頁面：選日期 → 上班或下班 → 時間（帶當天班表，沒班表帶 10:30／19:00）→ 按「補上班時間／補下班時間」，一次只送一張；原因預設「忘記」。
  v2.47.0  2026-12-26 17:30  負責人 12/26：沒排班的人打上班卡先問「確定要打卡嗎」，打了通知負責人並提醒補換班或告知加班；換班可以事後補（14 天內）。
  v2.46.0  2026-12-26 17:00  兼職劃假可以填時間（負責人 12/26）：點日期後在日曆下面選「幾點以後／幾點以前」；只點「不能上班」的人，某天只有特定時段可以，就在那天選時間。後端資料庫 20261226_wish_times.sql。
@@ -525,7 +526,7 @@ input[type="date"].input,input[type="time"].input{-webkit-appearance:none;appear
 </div>
 
 <div class="toast" id="toast"></div>
-<div style="position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) - 10px);left:30px;font-size:9px;color:#ccc;pointer-events:none;z-index:10000">v2.48.0</div>
+<div style="position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) - 10px);left:30px;font-size:9px;color:#ccc;pointer-events:none;z-index:10000">v2.48.1</div>
 
 <script>
 const LIFF_ID = '2011700774-SyRPvpY4';
@@ -1082,7 +1083,7 @@ function gAskNow() {
 }
 
 // ─ 基本資料 ─
-async function openProfile(forced) {
+async function openBasicInfo(forced) {
   show('sProfile');
   document.getElementById('pfLater').style.display = forced ? '' : 'none';
   document.getElementById('pfNote').textContent = forced ? '請先更新你的基本資料。薪資、勞健保與生日禮金會用到，只有你和負責人看得到。' : '薪資、勞健保與生日禮金會用到，只有你和負責人看得到。';
@@ -1117,7 +1118,7 @@ async function maybeAskProfile(emp) {
     const r = await meCall('profileBasicGet');
     if (r.error || r.completed) return;
     if (!document.getElementById('sMenu').classList.contains('active')) return;
-    openProfile(true);
+    openBasicInfo(true);
   } catch (e) {}
 }
 
@@ -1130,7 +1131,7 @@ async function loadAcct() {
     const r = await meCall('googleStatus');
     if (r.error) { box.textContent = r.error; return; }
     const g = gSession(), viaGoogle = !lineIn() && !!g;
-    let h = '<div style="margin-bottom:10px"><button class="btn btn-secondary" onclick="openProfile(false)">基本資料（姓名、生日、地址、身分證…）</button></div><div style="margin-bottom:8px">登入方式：' + (viaGoogle ? 'Google（' + esc(g.email) + '，' + new Date(g.exp).toLocaleDateString('zh-TW') + ' 前有效）' : 'LINE') + '</div>';
+    let h = '<div style="margin-bottom:10px"><button class="btn btn-secondary" onclick="openBasicInfo(false)">基本資料（姓名、生日、地址、身分證…）</button></div><div style="margin-bottom:8px">登入方式：' + (viaGoogle ? 'Google（' + esc(g.email) + '，' + new Date(g.exp).toLocaleDateString('zh-TW') + ' 前有效）' : 'LINE') + '</div>';
     if (r.bound) {
       h += '<div style="margin-bottom:8px">已綁定 Google：' + esc(r.email) + '</div>' +
         '<div class="btn-row">' +
