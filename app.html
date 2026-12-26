@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：app.html　｜　放在 GitHub Pages：mountaintown-liff（畫面左下角的小字就是這裡的版本）
+ v2.51.0  2026-12-27 05:00  補助線上申請（負責人 12/27「可以寫」）：「薪資休假」加「補助申請」（正職滿 6 個月）：運動單次費用、長期會費（收據傳一次，每月 1 張現場照片）、休假活動；負責人在「審核」核准或退回、看照片；負責人在「薪資休假」可試用（假資料）。後端 staff 2026-12-27-02。
  v2.50.0  2026-12-27 03:45  負責人「可以寫」：新人綁定改輸入 6 位數邀請碼（原本是選姓名），輸入後先問「你是○○嗎」再綁定（後端 staff 2026-12-27-01）。
  v2.49.0  2026-12-26 18:10  負責人 12/26：打卡頁「＋ 補卡」改成白底的「補卡申請」，下方分頁「補卡申請」改叫「補卡紀錄」。
  v2.48.1  2026-12-26 18:05  修「薪資休假」打開變成「基本資料」：兩個功能同名（openProfile），後寫的蓋掉前面的；基本資料那個改名 openBasicInfo
@@ -492,6 +493,12 @@ input[type="date"].input,input[type="time"].input{-webkit-appearance:none;appear
   <div class="content" id="profBody"></div>
 </div>
 
+<!-- 補助申請：運動、休假活動 -->
+<div class="screen" id="sSubsidy">
+  <div class="header"><div class="header-wrap"><button class="back" onclick="sbBack()">‹</button><div class="header-title" id="sbTitle">補助申請</div></div></div>
+  <div class="content" id="sbBody"></div>
+</div>
+
 <!-- 加班：補休／加班費（2027 起） -->
 <div class="screen" id="sOvertime">
   <div class="header"><div class="header-wrap"><button class="back" onclick="show('sMenu')">‹</button><div class="header-title">加班</div></div></div>
@@ -528,7 +535,7 @@ input[type="date"].input,input[type="time"].input{-webkit-appearance:none;appear
 </div>
 
 <div class="toast" id="toast"></div>
-<div style="position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) - 10px);left:30px;font-size:9px;color:#ccc;pointer-events:none;z-index:10000">v2.50.0</div>
+<div style="position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) - 10px);left:30px;font-size:9px;color:#ccc;pointer-events:none;z-index:10000">v2.51.0</div>
 
 <script>
 const LIFF_ID = '2011700774-SyRPvpY4';
@@ -720,6 +727,7 @@ function renderProfile() {
   });
   html += '<div class="hint" style="text-align:center">有請假的假別，點一下可以看日期</div></div>';
   if (p.employee_id === window.myEmployeeId && window.myLaborType === '正職') { html += '<div class="card" id="profHoliday" style="display:none"></div>'; setTimeout(loadProfHoliday, 0); }
+  if (p.employee_id === window.myEmployeeId) { html += '<div class="card" id="profSubsidy" style="display:none"></div>'; setTimeout(loadSubsidyCard, 0); }
 
   // 到期處理
   r.expiry_cards.forEach(c => {
@@ -1888,6 +1896,237 @@ async function overtimeChoose(id, k) {
 }
 
 // ─ 角色 ─
+// ─ 補助申請：運動、休假活動（正職，到職滿 6 個月）─
+let sbData = null, sbView = '', sbCtx = {}, sbPics = [], sbTrial = false, sbBusy = false;
+const SB_KIND = {'單次': '運動補助', '長期': '運動補助（長期會費）', '長期月份': '運動補助（每月照片）', '休假活動': '休假活動補助'};
+const SB_TAG = {pending: '<span class="badge warn">待審核</span>', approved: '<span class="badge ok">已核准</span>', rejected: '<span class="badge gray">已退回</span>', cancelled: '<span class="badge gray">已取消</span>'};
+async function loadSubsidyCard() {
+  const box = document.getElementById('profSubsidy');
+  if (!box) return;
+  const owner = window.myRole === '負責人';
+  if (!owner) {
+    try { const r = await staffCall('subsidyMy'); if (r.error || !r.show) return; sbData = r; } catch (e) { return; }
+  }
+  box.innerHTML = '<div class="ps-item" onclick="openSubsidy()"><div><div style="font-weight:600">補助申請' + (owner ? '（負責人試用）' : '') + '</div>' +
+    '<div class="ps-sub">運動補助、休假活動補助</div></div><div>›</div></div>';
+  box.style.display = '';
+}
+async function openSubsidy() {
+  show('sSubsidy'); sbView = ''; sbPics = []; sbTrial = window.myRole === '負責人';
+  const box = document.getElementById('sbBody');
+  box.innerHTML = '<div class="card" style="color:#999;font-size:14px">載入中…</div>';
+  if (sbTrial) { sbData = sbTrialData(); renderSubsidy(); return; }
+  try {
+    const r = await staffCall('subsidyMy');
+    if (r.error) throw new Error(r.error);
+    sbData = r; renderSubsidy();
+  } catch (e) { box.innerHTML = '<div class="card" style="color:#c62828;font-size:14px">' + esc(e.message || e) + '</div>'; }
+}
+function sbTrialData() {   // 負責人試用：假資料，按送出不會真的送
+  return {ok: true, show: true, open: true, today: '2027-02-25', sport: {'2027-02': {single: 300, course: 700, total: 1000}}, leave_hours: 12, leave_rest_hours: 4,
+    courses: [{id: 'x', status: 'approved', title: '範例健身房', amount: 6000, approved_amount: 6000, paid: 1700, course_start: '2027-01-02', course_end: '2028-01-01', months: [{month: '2027-01', status: 'approved'}, {month: '2027-02', status: null}]}],
+    requests: [{id: 'y', kind: '單次', status: 'approved', title: '羽球場地', doc_date: '2027-02-05', amount: 300, approved_amount: 300, photos: 1}, {id: 'z', kind: '休假活動', status: 'pending', title: '台南旅行', leave_text: '2/20', leave_hours: 8, photos: 1}],
+    leaves: [{leave_id: 'a', date: '2027-02-22', hours: 8, deadline: '2027-03-23'}, {leave_id: 'b', date: '2027-02-23', hours: 8, deadline: '2027-03-23'}]};
+}
+function sbBack() { if (sbView) { sbView = ''; sbPics = []; renderSubsidy(); } else openProfile(); }
+function sbLine(x) {   // 一筆申請的說明
+  if (x.kind === '單次') return mdStr(x.doc_date) + '　' + money(x.amount) + ' 元' + (x.approved_amount != null && x.approved_amount !== x.amount ? '（核准 ' + money(x.approved_amount) + ' 元）' : '');
+  if (x.kind === '長期') return money(x.amount) + ' 元／' + x.course_months + ' 個月（' + slashDate(x.course_start) + ' 起）';
+  if (x.kind === '長期月份') return Number(x.month.slice(5)) + ' 月現場照片';
+  return '特休 ' + x.leave_text + '（' + x.leave_hours + ' 小時）';
+}
+function renderSubsidy() {
+  const d = sbData, box = document.getElementById('sbBody');
+  document.getElementById('sbTitle').textContent = sbView ? SB_KIND[sbView] : '補助申請';
+  if (sbView) { box.innerHTML = sbForm(); sbPicsPaint(); if (sbView === '休假活動') sbLeaves(); return; }
+  const ym = d.today.slice(0, 7), sp = (d.sport || {})[ym] || {total: 0};
+  let h = sbTrial ? '<div class="hwcard" style="cursor:default">試用畫面：都是假資料，按送出不會真的送。</div>' : '';
+  if (!d.open) h += '<div class="hwcard" style="cursor:default">2027 年 1 月 1 日起開放申請。</div>';
+  h += '<div class="card"><div class="stat-row"><span>' + Number(ym.slice(5)) + ' 月運動補助（已核准）</span><span class="stat-val">' + money(sp.total) + '／1,000 元</span></div>' +
+    '<div class="stat-row" style="margin-bottom:0"><span>休假活動累計（滿 8 小時發 1,000 元）</span><span class="stat-val">' + d.leave_rest_hours + '／8 小時</span></div></div>';
+  if (d.open) h += '<div class="card"><div style="font-weight:600;margin-bottom:4px">我要申請</div>' +
+    [['單次', '運動：單次費用', '場地費、單堂課、賽事報名費'], ['長期', '運動：長期會費', '年繳、月繳多個月的健身房或課程，收據傳一次'], ['休假活動', '休假活動', '特休去旅行、看展、看演出，附票券或訂單']].map(k =>
+      '<div class="ps-item" onclick="sbOpen(\'' + k[0] + '\')"><div>' + k[1] + '<div class="ps-sub">' + k[2] + '</div></div><div>›</div></div>').join('') + '</div>';
+  if (d.courses.length) h += '<div class="card"><div style="font-weight:600;margin-bottom:4px">我的長期會費</div>' + d.courses.map(c => {
+    const done = c.status === 'approved' && c.paid >= c.approved_amount;
+    return '<div class="hwrow"><div style="display:flex;justify-content:space-between"><b>' + esc(c.title) + '</b>' + (done ? '<span class="badge gray">已領完</span>' : SB_TAG[c.status]) + '</div>' +
+      '<div class="ps-sub">' + (c.status === 'approved' ? '已核准 ' + money(c.paid) + '／' + money(c.approved_amount) + ' 元，' + slashDate(c.course_end) + ' 到期' : sbLine({...c, kind: '長期'})) + '</div>' +
+      (c.review_note ? '<div class="ps-sub">說明：' + esc(c.review_note) + '</div>' : '') +
+      (done ? '' : c.months.map(m => '<div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;font-size:14px"><span>' + Number(m.month.slice(5)) + ' 月現場照片</span>' +
+        (m.status ? SB_TAG[m.status] : '<button class="btn-mini" onclick="sbOpen(\'長期月份\',\'' + esc(c.id) + '\',\'' + m.month + '\')">上傳照片</button>') + '</div>').join('')) +
+      (c.status === 'pending' ? '<button class="mini" onclick="sbCancel(\'' + esc(c.id) + '\')">取消申請</button>' : '') + '</div>';
+  }).join('') + '</div>';
+  h += '<div class="card"><div style="font-weight:600;margin-bottom:4px">申請紀錄</div>' + (d.requests.length ? d.requests.map(x =>
+    '<div class="hwrow"><div style="display:flex;justify-content:space-between;gap:8px"><b>' + esc(x.title) + '</b>' + SB_TAG[x.status] + '</div>' +
+    '<div class="ps-sub">' + SB_KIND[x.kind] + '　' + esc(sbLine(x)) + '</div>' + (x.review_note ? '<div class="ps-sub">說明：' + esc(x.review_note) + '</div>' : '') +
+    (x.photos ? '<button class="mini" onclick="sbPhotos(\'' + esc(x.id) + '\',this)">看照片</button>' : '') +
+    (x.status === 'pending' ? '<button class="mini" onclick="sbCancel(\'' + esc(x.id) + '\')">取消申請</button>' : '') + '</div>').join('') : '<div style="color:#999;font-size:14px">還沒有申請</div>') + '</div>' +
+    '<div class="hint">運動補助每月合計最多 1,000 元，用不完不累積。核准後隨薪資發放；那個月薪資已經核准的話，併到下一個月。</div>';
+  box.innerHTML = h;
+}
+function sbOpen(k, course, month) {
+  if (k === '休假活動' && !sbData.leaves.length) { toast('目前沒有可以申請的特休（要休完，而且在 1 個月內）', 4000); return; }
+  sbView = k; sbPics = []; sbCtx = {course, month}; renderSubsidy(); window.scrollTo(0, 0);
+}
+function sbField(label, id, attr) { return '<div class="form-group"><label class="label">' + label + '</label><input class="input" id="' + id + '" ' + attr + '></div>'; }
+function sbForm() {
+  const t = sbData.today, max = 'type="date" max="' + t + '"', num = 'type="text" inputmode="numeric" autocomplete="off"';
+  let h = '<div class="card">', pic = '單據照片（要看得到日期、金額，和你的姓名或付款紀錄）';
+  if (sbView === '單次') h += sbField('單據日期（1 個月內）', 'sbDate', max + ' value="' + t + '"') + sbField('店家或運動項目', 'sbName', 'maxlength="60" placeholder="例如：羽球場地費"') + sbField('金額（元）', 'sbAmt', num);
+  if (sbView === '長期') h += sbField('單據日期（1 個月內；2027 年以前買的不限）', 'sbDate', max + ' value="' + t + '"') + sbField('健身房或課程名稱', 'sbName', 'maxlength="60"') +
+    sbField('總金額（元）', 'sbAmt', num) + sbField('開始日期', 'sbStart', 'type="date"') + sbField('幾個月', 'sbMon', num + ' placeholder="例如：12"') +
+    '<div class="hint" style="margin-bottom:12px">核准後，每個月上傳 1 張現場照片（次月底前），每月最多領 1,000 元，領到總金額為止。沒傳照片的月份不發。2027 年以前開始的課程，只算 2027 年的部分。</div>';
+  if (sbView === '長期月份') {
+    const c = sbData.courses.find(x => x.id === sbCtx.course);
+    h += '<div style="font-weight:600;margin-bottom:8px">' + esc(c.title) + '　' + Number(sbCtx.month.slice(5)) + ' 月</div>';
+    pic = '當月在運動現場拍的照片 1 張（看得出場館就好，不用露臉，請避免拍到其他人）';
+  }
+  if (sbView === '休假活動') {
+    h += sbField('活動或行程', 'sbName', 'maxlength="60" placeholder="例如：台南旅行、美術館展覽"') + '<div class="form-group"><label class="label">勾選特休</label><div id="sbLeaves"></div></div>' +
+      '<div class="hint" style="margin:-6px 0 12px">證明上的日期要涵蓋勾選的特休</div>';
+    pic = '證明照片（票券、車票、訂房等，要看得到姓名和日期；核准後會刪除）';
+  }
+  return h + '<div class="form-group"><label class="label">' + pic + '</label><div id="sbPicBox"></div></div>' +
+    (sbView === '長期月份' ? '' : sbField('備註（可不填）', 'sbNote', 'maxlength="200"')) +
+    '<button class="btn btn-primary" id="sbSend" onclick="sbSubmit()">送出</button></div>';
+}
+function sbLeaves() {
+  document.getElementById('sbLeaves').innerHTML = sbData.leaves.map(l => '<label class="ps-chk"><input type="checkbox" class="sblv" value="' + esc(l.leave_id) + '" data-d="' + l.date + '"><span>' +
+    mdStr(l.date) + ' 週' + dowOf(l.date) + '　' + l.hours + ' 小時<div class="ps-sub">' + mdStr(l.deadline) + ' 前要申請</div></span></label>').join('');
+}
+const sbPicMax = () => sbView === '長期月份' ? 1 : 4;
+function sbPicsPaint() {
+  const box = document.getElementById('sbPicBox'); if (!box) return;
+  const m = sbCtx.month, warn = sbView === '長期月份' && sbPics[0] && (!sbPics[0].taken ? '讀不到拍攝日期，負責人會再確認' : sbPics[0].taken.slice(0, 7) !== m ? '這張照片是 ' + slashDate(sbPics[0].taken) + ' 拍的，不是 ' + Number(m.slice(5)) + ' 月' : '');
+  box.innerHTML = '<div style="display:flex;flex-wrap:wrap;gap:8px">' + sbPics.map((p, i) => '<div style="position:relative"><img src="' + p.data + '" style="width:92px;height:92px;object-fit:cover;border-radius:8px;display:block">' +
+    '<button onclick="sbPics.splice(' + i + ',1);sbPicsPaint()" aria-label="移除照片" style="position:absolute;top:-6px;right:-6px;width:26px;height:26px;border-radius:50%;border:none;background:#333;color:#fff">×</button></div>').join('') +
+    (sbPics.length < sbPicMax() ? '<label style="width:92px;height:92px;border:1px dashed #bbb;border-radius:8px;display:flex;align-items:center;justify-content:center;color:#888;font-size:13px;cursor:pointer">＋ 照片<input type="file" accept="image/*"' + (sbPicMax() > 1 ? ' multiple' : '') + ' style="display:none" onchange="sbAdd(this)"></label>' : '') + '</div>' +
+    (warn ? '<div style="color:#e65100;font-size:12px;margin-top:6px">' + warn + '</div>' : '');
+}
+// 讀照片的拍攝日期（JPEG 的 EXIF DateTimeOriginal），讀不到回傳空字串
+function exifDate(buf) {
+  try {
+    const v = new DataView(buf); if (v.getUint16(0) !== 0xFFD8) return '';
+    for (let o = 2; o + 4 < v.byteLength;) {
+      const mk = v.getUint16(o), len = v.getUint16(o + 2);
+      if (mk === 0xFFE1 && v.getUint32(o + 4) === 0x45786966) {
+        const b = o + 10, le = v.getUint16(b) === 0x4949, u2 = p => v.getUint16(b + p, le), u4 = p => v.getUint32(b + p, le);
+        const find = (ifd, tag) => { for (let i = 0, n = u2(ifd); i < n; i++) if (u2(ifd + 2 + i * 12) === tag) return ifd + 2 + i * 12; return 0; };
+        const ex = find(u4(4), 0x8769); if (!ex) return '';
+        const e = find(u4(ex + 8), 0x9003); if (!e) return '';
+        let s = ''; for (let i = 0, p = u4(e + 8); i < 10; i++) s += String.fromCharCode(v.getUint8(b + p + i));
+        return /^20\d\d:\d\d:\d\d$/.test(s) ? s.replace(/:/g, '-') : '';
+      }
+      if ((mk & 0xFF00) !== 0xFF00 || mk === 0xFFDA) return '';
+      o += 2 + len;
+    }
+  } catch (e) {}
+  return '';
+}
+function sbShrink(file) {
+  return new Promise((ok, bad) => {
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onload = () => {
+      const k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas');
+      c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+      const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url); ok(c.toDataURL('image/jpeg', 0.8));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); bad(new Error('讀不到這張照片，請改用截圖或 JPG')); };
+    img.src = url;
+  });
+}
+async function sbAdd(inp) {
+  const files = Array.from(inp.files || []).slice(0, sbPicMax() - sbPics.length);
+  for (const f of files) {
+    try {
+      const buf = await f.arrayBuffer(), dig = await crypto.subtle.digest('SHA-256', buf);
+      const hash = Array.from(new Uint8Array(dig)).map(x => x.toString(16).padStart(2, '0')).join('');
+      if (sbPics.some(p => p.hash === hash)) { toast('這張照片已經選過了'); continue; }
+      sbPics.push({data: await sbShrink(f), hash, taken: exifDate(buf)});
+    } catch (e) { toast('❌ ' + (e.message || e), 4000); }
+  }
+  sbPicsPaint();
+}
+async function sbSubmit() {
+  if (sbBusy) return;
+  const v = id => { const e = document.getElementById(id); return e ? e.value.trim() : ''; }, n = id => Number(v(id).replace(/[,，\s]/g, ''));
+  const p = {kind: sbView, title: v('sbName'), note: v('sbNote'), images: sbPics.map(x => x.data), hashes: sbPics.map(x => x.hash)};
+  const bad = t => { toast(t, 3500); return true; };
+  if (sbView !== '長期月份' && !p.title && bad('請填名稱')) return;
+  if (sbView === '單次' || sbView === '長期') {
+    p.doc_date = v('sbDate'); p.amount = n('sbAmt');
+    if (!p.doc_date && bad('請填單據日期')) return;
+    if (!(Number.isInteger(p.amount) && p.amount > 0) && bad('請填金額（整數）')) return;
+  }
+  if (sbView === '長期') {
+    p.course_start = v('sbStart'); p.course_months = n('sbMon');
+    if (!p.course_start && bad('請填開始日期')) return;
+    if (!(Number.isInteger(p.course_months) && p.course_months >= 2) && bad('請填幾個月（2 個月以上；1 個月請用「單次費用」）')) return;
+  }
+  if (sbView === '長期月份') { p.course_id = sbCtx.course; p.month = sbCtx.month; p.taken_on = sbPics[0] ? sbPics[0].taken : ''; }
+  if (sbView === '休假活動') {
+    const c = Array.from(document.querySelectorAll('.sblv')).filter(x => x.checked), ds = c.map(x => x.dataset.d).sort();
+    if (!c.length && bad('請勾選特休')) return;
+    p.leave_ids = c.map(x => x.value); p.proof_from = ds[0]; p.proof_to = ds[ds.length - 1];
+  }
+  if (!p.images.length && bad('請上傳照片')) return;
+  if (sbTrial) { toast('試用：資料沒問題，但沒有真的送出', 3500); return; }
+  const btn = document.getElementById('sbSend'); sbBusy = true; btn.disabled = true; btn.textContent = '上傳中…';
+  try {
+    const r = await staffCall('subsidySubmit', p);
+    if (r.error) toast('❌ ' + r.error, 5000); else { toast('✅ 已送出，等負責人審核'); sbBusy = false; openSubsidy(); return; }
+  } catch (e) { toast('❌ ' + (e.message || e), 5000); }
+  sbBusy = false; btn.disabled = false; btn.textContent = '送出';
+}
+async function sbCancel(id) {
+  if (sbBusy || !confirm('確定取消這筆申請？照片會一起刪除。')) return;
+  if (sbTrial) { toast('試用：沒有真的取消'); return; }
+  sbBusy = true;
+  try { const r = await staffCall('subsidyCancel', {id}); toast(r.error ? '❌ ' + r.error : '已取消', 3500); } catch (e) { toast('❌ ' + (e.message || e), 4500); }
+  sbBusy = false; openSubsidy();
+}
+async function sbPhotos(id, btn) {   // 在按鈕下面顯示照片（連結 10 分鐘有效）
+  if (sbTrial && document.getElementById('sSubsidy').classList.contains('active')) { toast('試用：沒有照片'); return; }
+  btn.disabled = true;
+  try {
+    const r = await staffCall('subsidyPhotos', {id});
+    if (r.error) { toast('❌ ' + r.error, 4000); btn.disabled = false; return; }
+    const d = document.createElement('div'); d.style.marginTop = '8px';
+    r.urls.forEach(u => { const i = document.createElement('img'); i.src = u; i.alt = '補助照片'; i.style.cssText = 'width:100%;border-radius:8px;margin-bottom:8px;display:block'; d.appendChild(i); });
+    btn.replaceWith(d);
+  } catch (e) { toast('❌ ' + (e.message || e), 4500); btn.disabled = false; }
+}
+// 負責人審核卡片
+function subsidyCard(x) {
+  const id = esc(x.id), max = x.kind === '長期' ? x.cap : x.amount;
+  const info = t => '<div style="font-size:12px;color:#666;margin-top:4px">' + t + '</div>', warn = t => '<div style="font-size:12px;color:#e65100;margin-top:4px">⚠️ ' + t + '</div>';
+  return '<div class="card"><div style="font-size:15px;font-weight:600">' + esc(x.name) + '　' + SB_KIND[x.kind] + '</div>' +
+    '<div style="font-size:16px;margin:8px 0 4px">' + esc(x.title) + '</div><div style="font-size:14px;color:#444">' + esc(sbLine(x)) + '</div>' +
+    (x.kind === '長期' ? info('單據日期 ' + slashDate(x.doc_date) + '，最多可領 ' + money(x.cap) + ' 元') : '') + (x.old_course ? warn('2027 年以前購買，只算 2027 年的部分') : '') +
+    (x.kind === '單次' && x.month_used ? info('他那個月已核准 ' + money(x.month_used) + ' 元，每月合計最多 1,000 元') : '') +
+    (x.kind === '長期月份' ? (!x.taken_on ? warn('讀不到照片的拍攝日期') : x.taken_on.slice(0, 7) !== x.month ? warn('照片是 ' + slashDate(x.taken_on) + ' 拍的，和申請月份不同') : info('照片拍攝日 ' + slashDate(x.taken_on))) : '') +
+    (x.note ? info('備註：' + esc(x.note)) : '') + '<button class="mini" style="padding:7px 14px;font-size:13px;margin-top:8px" onclick="sbPhotos(\'' + id + '\',this)">看照片（' + x.photos + '）</button>' +
+    (max ? '<div style="margin-top:10px"><label class="label">核准金額（' + (x.kind === '長期' ? '整筆會費最多可領' : '每月合計超過 1,000 元的部分不會發') + '）</label><input class="input" id="sbA' + id + '" type="text" inputmode="numeric" value="' + max + '"></div>' : '') +
+    '<div class="btn-row"><button class="btn btn-primary" onclick="doReviewSubsidy(\'' + id + '\',\'approve\')">核准</button><button class="btn btn-secondary" onclick="doReviewSubsidy(\'' + id + '\',\'reject\')">退回</button></div></div>';
+}
+async function doReviewSubsidy(id, decision) {
+  if (reviewing) return;
+  const a = document.getElementById('sbA' + id), amount = a ? Number(a.value.replace(/[,，\s]/g, '')) : null;
+  let note = '';
+  if (decision === 'reject') { note = prompt('退回原因（員工會收到）'); if (note === null) return; if (!note.trim()) { toast('請寫退回原因'); return; } }
+  else {
+    if (a && !(Number.isInteger(amount) && amount > 0)) { toast('核准金額不正確'); return; }
+    if (!confirm('確定核准這筆補助？')) return;
+  }
+  reviewing = true;
+  try {
+    const r = await staffCall('subsidyReview', {id, decision, note, amount: decision === 'approve' ? amount : null});
+    if (r.error) toast('❌ ' + r.error, 5000); else toast(decision === 'approve' ? '✅ 已核准，已通知員工' : '已退回，已通知員工');
+  } catch (e) { toast('❌ ' + (e.message || e), 4500); }
+  reviewing = false; renderReview();
+}
+
 function applyRole(emp) {
   const isOwner = emp && emp.role === '負責人';
   document.getElementById('menuReview').style.display = isOwner ? '' : 'none';
@@ -2026,17 +2265,20 @@ async function renderReview() {
   const box = document.getElementById('reviewList');
   box.innerHTML = '<div class="card" style="text-align:center"><div class="spinner" style="margin:8px auto"></div></div>';
   try {
-    const [mk, lv, sx] = await Promise.all([viewCall('pendingMakeups'), leaveCall('pendingLeaves'), viewCall('shxPending').catch(() => ({items: []}))]);
+    const [mk, lv, sx, sb] = await Promise.all([viewCall('pendingMakeups'), leaveCall('pendingLeaves'), viewCall('shxPending').catch(() => ({items: []})), staffCall('subsidyPending').catch(e => ({error: e.message}))]);
+    const sbItems = (sb && sb.pending) || [];
     const sxItems = (sx && sx.items) || [];
     if (mk.error) { box.innerHTML = '<div class="card">' + esc(mk.error) + '</div>'; return; }
     if (lv.error) { box.innerHTML = '<div class="card">' + esc(lv.error) + '</div>'; return; }
-    if (!mk.items.length && !lv.items.length && !sxItems.length) {
+    if (!mk.items.length && !lv.items.length && !sxItems.length && !sbItems.length && !sb.error) {
       box.innerHTML = '<div class="card" style="text-align:center;color:#999">目前沒有待審核的申請 🎉</div>'; return;
     }
     box.innerHTML =
       (sxItems.length ? '<div class="hint" style="margin:0 4px 6px">換班申請（' + sxItems.length + '）</div>' + sxItems.map(shxCard).join('') : '') +
       (lv.items.length ? '<div class="hint" style="margin:0 4px 6px">請假申請（' + lv.items.length + '）</div>' + lv.items.map(leaveCard).join('') : '') +
-      (mk.items.length ? '<div class="hint" style="margin:6px 4px">補打卡申請（' + mk.items.length + '）</div>' + mk.items.map(reviewCard).join('') : '');
+      (mk.items.length ? '<div class="hint" style="margin:6px 4px">補打卡申請（' + mk.items.length + '）</div>' + mk.items.map(reviewCard).join('') : '') +
+      (sb.error ? '<div class="card">補助申請讀取失敗：' + esc(sb.error) + '</div>' : '') +
+      (sbItems.length ? '<div class="hint" style="margin:6px 4px">補助申請（' + sbItems.length + '）</div>' + sbItems.map(subsidyCard).join('') : '');
   } catch (e) { box.innerHTML = '<div class="card">' + esc(e.message || e) + '</div>'; }
 }
 
