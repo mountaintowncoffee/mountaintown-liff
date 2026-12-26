@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：app.html　｜　放在 GitHub Pages：mountaintown-liff（畫面左下角的小字就是這裡的版本）
+ v2.50.0  2026-12-27 03:45  負責人「可以寫」：新人綁定改輸入 6 位數邀請碼（原本是選姓名），輸入後先問「你是○○嗎」再綁定（後端 staff 2026-12-27-01）。
  v2.49.0  2026-12-26 18:10  負責人 12/26：打卡頁「＋ 補卡」改成白底的「補卡申請」，下方分頁「補卡申請」改叫「補卡紀錄」。
  v2.48.1  2026-12-26 18:05  修「薪資休假」打開變成「基本資料」：兩個功能同名（openProfile），後寫的蓋掉前面的；基本資料那個改名 openBasicInfo
  v2.48.0  2026-12-26 18:00  負責人 12/26「可以寫」：補卡改成獨立頁面：選日期 → 上班或下班 → 時間（帶當天班表，沒班表帶 10:30／19:00）→ 按「補上班時間／補下班時間」，一次只送一張；原因預設「忘記」。
@@ -259,16 +260,16 @@ input[type="date"].input,input[type="time"].input{-webkit-appearance:none;appear
 
 <!-- Bind -->
 <div class="screen" id="sBind">
-  <div class="header"><div class="header-title">貓燙員工系統</div><div class="header-sub">首次使用請選擇您的姓名</div></div>
+  <div class="header"><div class="header-title">貓燙員工系統</div><div class="header-sub">首次使用請輸入邀請碼</div></div>
   <div class="content">
     <div class="card">
       <div class="form-group">
-        <label class="label">選擇您的姓名</label>
-        <select class="select" id="bindSel"><option value="">請選擇...</option></select>
+        <label class="label">邀請碼（6 位數，向負責人索取）</label>
+        <input class="input" id="bindCode" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="請輸入邀請碼">
       </div>
-      <button class="btn btn-primary" id="btnBind" onclick="bindAccount()">確認綁定</button>
+      <button class="btn btn-primary" id="btnBind" onclick="bindAccount()">下一步</button>
     </div>
-    <div style="font-size:12px;color:#999;text-align:center;margin-top:8px">每個 LINE 帳號只能綁定一位員工，綁定後無法自行更改</div>
+    <div style="font-size:12px;color:#999;text-align:center;margin-top:8px">僅供貓燙員工使用。每個 LINE 帳號只能綁定一位員工。</div>
   </div>
 </div>
 
@@ -527,7 +528,7 @@ input[type="date"].input,input[type="time"].input{-webkit-appearance:none;appear
 </div>
 
 <div class="toast" id="toast"></div>
-<div style="position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) - 10px);left:30px;font-size:9px;color:#ccc;pointer-events:none;z-index:10000">v2.49.0</div>
+<div style="position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) - 10px);left:30px;font-size:9px;color:#ccc;pointer-events:none;z-index:10000">v2.50.0</div>
 
 <script>
 const LIFF_ID = '2011700774-SyRPvpY4';
@@ -976,10 +977,6 @@ async function afterLogin() {
       maybeAskGoogle();
       maybeAskProfile(r.employee);
     } else {
-      const sel = document.getElementById('bindSel');
-      (r.unboundList || []).forEach(n => {
-        const o = document.createElement('option'); o.value = n; o.textContent = n; sel.appendChild(o);
-      });
       show('sBind');
     }
   } catch (e) {
@@ -1194,20 +1191,25 @@ function acctSignOut() { gClear(); location.reload(); }
 
 // ─ 綁定 ─
 async function bindAccount() {
-  const name = document.getElementById('bindSel').value;
-  if (!name) { toast('請選擇姓名'); return; }
-  const btn = document.getElementById('btnBind');
-  btn.disabled = true; btn.textContent = '綁定中，請稍候...';
+  const code = document.getElementById('bindCode').value.trim();
+  if (!/^\d{6}$/.test(code)) { toast('請輸入 6 位數邀請碼'); return; }
+  const btn = document.getElementById('btnBind'), reset = () => { btn.disabled = false; btn.textContent = '下一步'; };
+  btn.disabled = true; btn.textContent = '確認中，請稍候...';
   try {
-    const r = await meCall('bindLine', {staffName: name});
-    if (r.error) { toast('❌ ' + r.error, 4000); btn.disabled = false; btn.textContent = '確認綁定'; return; }
+    const c = await meCall('inviteCheck', {code});
+    if (c.error) { toast('❌ ' + c.error, 4000); reset(); return; }
+    if (!confirm('你是「' + c.name + '」嗎？\n按「確定」就把這個 LINE 帳號綁定給' + c.name + '。')) { reset(); return; }
+    btn.textContent = '綁定中，請稍候...';
+    const r = await meCall('bindLine', {code});
+    if (r.error) { toast('❌ ' + r.error, 4000); reset(); return; }
+    const name = r.name;
     document.getElementById('welcome').textContent = 'Hello~' + name;
     toast('✅ 綁定成功！');
     try { const me = await meCall('getMe'); if (me.employee) applyRole(me.employee); } catch (e) {}
     setTimeout(() => show('sMenu'), 1000);
   } catch (e) {
     toast('❌ ' + (e.message || e), 4000);
-    btn.disabled = false; btn.textContent = '確認綁定';
+    reset();
   }
 }
 
