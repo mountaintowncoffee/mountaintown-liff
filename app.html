@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：app.html　｜　放在 GitHub Pages：mountaintown-liff（畫面左下角的小字就是這裡的版本）
+ v2.48.0  2026-12-26 18:00  負責人 12/26「可以寫」：補卡改成獨立頁面：選日期 → 上班或下班 → 時間（帶當天班表，沒班表帶 10:30／19:00）→ 按「補上班時間／補下班時間」，一次只送一張；原因預設「忘記」。
  v2.47.0  2026-12-26 17:30  負責人 12/26：沒排班的人打上班卡先問「確定要打卡嗎」，打了通知負責人並提醒補換班或告知加班；換班可以事後補（14 天內）。
  v2.46.0  2026-12-26 17:00  兼職劃假可以填時間（負責人 12/26）：點日期後在日曆下面選「幾點以後／幾點以前」；只點「不能上班」的人，某天只有特定時段可以，就在那天選時間。後端資料庫 20261226_wish_times.sql。
  v2.45.0  2026-12-21 18:40  員工基本資料（負責人 12/21「可以寫」）：還沒填的員工一進首頁會跳出「請更新基本資料」，填姓名、生日、地址、身分證字號、電話、緊急聯絡人（可稍後再填，下次開啟再提醒）；之後可到右上角「我的帳號」→「基本資料」修改。身分證字號存進去就只顯示遮掉的版本。後端 staff 2026-12-21-01 profileBasicGet／profileBasicSave。
@@ -348,19 +349,27 @@ input[type="date"].input,input[type="time"].input{-webkit-appearance:none;appear
     <button class="btn btn-secondary" id="btnOut" onclick="doClock('out')" disabled>下班打卡</button>
     <button class="btn btn-secondary" id="btnUndo" style="display:none;background:#fff;border:1px dashed #BE5A34;color:#BE5A34" onclick="undoPunch()"></button>
     <div class="hint" id="undoHint" style="display:none;text-align:center"></div>
-    <button class="btn btn-secondary" id="btnMkToggle" onclick="toggleMk()">＋ 補卡</button>
-    <div class="card" id="mkBox" style="display:none">
-      <div style="font-weight:600;margin-bottom:8px">補卡申請</div>
-      <div class="form-group"><label class="label">日期（可補 14 天內）</label><input type="date" class="input" id="mkDate"></div>
-      <div class="form-group"><label class="label">補打上班時間（如有）</label><div class="time24" data-for="mkIn"></div><input type="hidden" id="mkIn"></div>
-      <div class="form-group"><label class="label">補打下班時間（如有）</label><div class="time24" data-for="mkOut"></div><input type="hidden" id="mkOut"></div>
-      <div class="form-group"><label class="label">原因（必填）</label><input type="text" class="input" id="mkReason" maxlength="200" placeholder="例：忘記打下班卡"></div>
-      <button class="btn btn-primary" id="btnMk" onclick="submitMakeup()">送出申請</button>
-      <div class="hint">送出後由負責人審核，核准或拒絕都會用 LINE 通知您。</div>
-    </div>
+    <button class="btn btn-secondary" id="btnMkOpen" onclick="openMakeup()">＋ 補卡</button>
     <div class="tabs" style="margin-top:12px"><button id="ckTabR" class="on" onclick="setCkTab('rec')">打卡紀錄</button><button id="ckTabM" onclick="setCkTab('mk')">補卡申請</button></div>
     <div class="card" id="ckRec"></div>
     <div class="card" id="mkList" style="display:none"></div>
+  </div>
+</div>
+
+<!-- 補卡申請（一次補一張卡）-->
+<div class="screen" id="sMakeup">
+  <div class="header"><div class="header-wrap"><button class="back" onclick="show('sClock')">‹</button><div class="header-title">補卡申請</div></div></div>
+  <div class="content">
+    <div class="card">
+      <div class="form-group"><label class="label">日期（可補 14 天內）</label><input type="date" class="input" id="mkDate" onchange="mkFill()"></div>
+      <div class="form-group"><label class="label">上班或下班</label><div style="display:flex;gap:8px">
+        <button type="button" class="btn btn-secondary" id="mkTypeIn" style="margin:0;flex:1" onclick="mkPick('in')">上班</button>
+        <button type="button" class="btn btn-secondary" id="mkTypeOut" style="margin:0;flex:1" onclick="mkPick('out')">下班</button></div></div>
+      <div class="form-group"><label class="label">時間</label><div class="time24" data-for="mkTime"></div><input type="hidden" id="mkTime"><div class="hint" id="mkHint"></div></div>
+      <div class="form-group"><label class="label">原因（必填）</label><input type="text" class="input" id="mkReason" maxlength="200" value="忘記"></div>
+      <button class="btn btn-primary" id="btnMk" onclick="submitMakeup()" disabled>請先選上班或下班</button>
+      <div class="hint">一次補一張卡。送出後由負責人審核，核准或拒絕都會用 LINE 通知您。</div>
+    </div>
   </div>
 </div>
 
@@ -516,7 +525,7 @@ input[type="date"].input,input[type="time"].input{-webkit-appearance:none;appear
 </div>
 
 <div class="toast" id="toast"></div>
-<div style="position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) - 10px);left:30px;font-size:9px;color:#ccc;pointer-events:none;z-index:10000">v2.47.0</div>
+<div style="position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) - 10px);left:30px;font-size:9px;color:#ccc;pointer-events:none;z-index:10000">v2.48.0</div>
 
 <script>
 const LIFF_ID = '2011700774-SyRPvpY4';
@@ -1257,21 +1266,57 @@ function renderCkTab() {
   document.getElementById('mkList').style.display = ckTab === 'mk' ? '' : 'none';
   if (ckTab === 'rec') loadCkRec(); else loadMyMakeups();
 }
-function toggleMk(force) {
-  const box = document.getElementById('mkBox'), open = force !== undefined ? force : box.style.display === 'none';
-  box.style.display = open ? '' : 'none';
-  document.getElementById('btnMkToggle').textContent = open ? '－ 收起補卡' : '＋ 補卡';
-  if (open) {
-    const today = taipeiToday(), el = document.getElementById('mkDate');
-    el.max = today; el.min = addDays(today, -14);
-    if (!el.value) el.value = today;
-  }
+// ─ 補卡申請頁：時間帶當天班表，沒有班表先帶 10:30／19:00 ─
+const MK_DEF = {in: '10:30', out: '19:00'};
+let mkType = '', mkSeq = 0, mkMonths = {};
+function openMakeup(d) {
+  const today = taipeiToday(), el = document.getElementById('mkDate');
+  el.max = today; el.min = addDays(today, -14);
+  el.value = d || today;
+  mkType = ''; mkMonths = {};
+  document.getElementById('mkReason').value = '忘記';
+  show('sMakeup'); window.scrollTo(0, 0);
+  mkPick('');
 }
-function mkFor(d) {            // 打卡紀錄某天按「補卡」：展開補卡並帶入日期
-  toggleMk(true);
-  document.getElementById('mkDate').value = d;
-  document.getElementById('mkBox').scrollIntoView({behavior: 'smooth', block: 'start'});
+function mkPick(t) {
+  mkType = t;
+  [['mkTypeIn', 'in'], ['mkTypeOut', 'out']].forEach(([id, k]) => {
+    const b = document.getElementById(id), on = k === t;
+    b.style.background = on ? '#BE5A34' : ''; b.style.color = on ? '#fff' : '';
+  });
+  mkFill();
 }
+function mkBtnLabel() {
+  const btn = document.getElementById('btnMk');
+  btn.disabled = !mkType;
+  btn.textContent = mkType ? '補' + TYPE_TXT[mkType] + '時間' : '請先選上班或下班';
+}
+async function mkFill() {
+  const date = document.getElementById('mkDate').value, t = mkType, hint = document.getElementById('mkHint'), seq = ++mkSeq;
+  setTime24('mkTime', ''); hint.textContent = '';
+  mkBtnLabel();
+  if (!t || !date) return;
+  const btn = document.getElementById('btnMk');
+  btn.disabled = true; hint.textContent = '讀取班表中…';
+  let shift = null, failed = false;
+  try {
+    const ym = date.slice(0, 7);
+    if (!mkMonths[ym]) {
+      const r = await viewCall('myMonthView', {year: Number(ym.slice(0, 4)), month: Number(ym.slice(5, 7))});
+      if (r.error) throw new Error(r.error);
+      mkMonths[ym] = r.days || [];
+    }
+    const day = mkMonths[ym].find(x => x.date === date);
+    shift = day && day.shift;
+  } catch (e) { failed = true; }
+  if (seq !== mkSeq) return;
+  const v = shift && (t === 'in' ? shift.start : shift.end);
+  setTime24('mkTime', v || MK_DEF[t]);
+  hint.textContent = v ? '當天班表 ' + shift.start + '–' + shift.end + '，時間可以改。'
+    : (failed ? '班表讀不到' : '當天沒有班表時間') + '，先帶 ' + MK_DEF[t] + '，請確認。';
+  mkBtnLabel();
+}
+function mkFor(d) { openMakeup(d); }   // 打卡紀錄某天按「補卡」：帶那天的日期進補卡頁
 async function loadCkRec() {
   const box = document.getElementById('ckRec'), seq = ++ckSeq;
   box.innerHTML = '<div style="text-align:center"><div class="spinner" style="margin:8px auto"></div></div>';
@@ -1865,28 +1910,24 @@ const STATUS_TAG = {
 };
 
 // ─ 補打卡（員工）─
-function openMakeup() { show('sClock'); toggleMk(true); }
-
 async function submitMakeup() {
-  const date = document.getElementById('mkDate').value;
-  const inT = document.getElementById('mkIn').value, outT = document.getElementById('mkOut').value;
+  const date = document.getElementById('mkDate').value, time = document.getElementById('mkTime').value;
   const reason = document.getElementById('mkReason').value.trim();
   if (!date) { toast('請選擇日期'); return; }
-  if (!inT && !outT) { toast('請至少填上班或下班時間'); return; }
+  if (!mkType) { toast('請選上班或下班'); return; }
+  if (!time) { toast('請選時間'); return; }
   if (!reason) { toast('請填寫原因'); return; }
   const btn = document.getElementById('btnMk');
   btn.disabled = true; btn.textContent = '送出中...';
   try {
-    const r = await viewCall('submitMakeup', {date, inTime: inT, outTime: outT, reason});
+    const r = await viewCall('submitMakeup', {date, inTime: mkType === 'in' ? time : '', outTime: mkType === 'out' ? time : '', reason});
     if (r.error) toast('❌ ' + r.error, 4500);
     else {
       toast('✅ 已送出，等待負責人審核');
-      setTime24('mkIn', ''); setTime24('mkOut', '');
-      document.getElementById('mkReason').value = '';
-      toggleMk(false); setCkTab('mk');
+      show('sClock'); setCkTab('mk');
     }
   } catch (e) { toast('❌ ' + (e.message || e), 4500); }
-  btn.disabled = false; btn.textContent = '送出申請';
+  mkBtnLabel();
 }
 
 async function loadMyMakeups() {
