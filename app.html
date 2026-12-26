@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：app.html　｜　放在 GitHub Pages：mountaintown-liff（畫面左下角的小字就是這裡的版本）
+ v2.46.0  2026-12-26 17:00  兼職劃假可以填時間（負責人 12/26）：點日期後在日曆下面選「幾點以後／幾點以前」；只點「不能上班」的人，某天只有特定時段可以，就在那天選時間。後端資料庫 20261226_wish_times.sql。
  v2.45.0  2026-12-21 18:40  員工基本資料（負責人 12/21「可以寫」）：還沒填的員工一進首頁會跳出「請更新基本資料」，填姓名、生日、地址、身分證字號、電話、緊急聯絡人（可稍後再填，下次開啟再提醒）；之後可到右上角「我的帳號」→「基本資料」修改。身分證字號存進去就只顯示遮掉的版本。後端 staff 2026-12-21-01 profileBasicGet／profileBasicSave。
  v2.44.5  2026-12-19 15:40  加桌面圖示（白花貓）和桌面名稱「貓燙員工系統」：Safari 加入主畫面會用新圖示。
  v2.44.4  2026-12-19 01:10  國定假日：拿掉「改回休國定假日」按鈕，改成再調移時可以直接選回原本的國定假日（規則和再調移一樣）。
@@ -161,7 +162,9 @@ input[type="date"].input,input[type="time"].input{-webkit-appearance:none;appear
 .wcal .wd{aspect-ratio:1;border-radius:8px;background:#f3f3f3;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:13px;cursor:pointer;user-select:none}
 .wcal .wd.we{color:#BE5A34}
 .wcal .wd b{font-size:11px;font-weight:600;margin-top:1px}
-.wcal .wd.t休{background:#8c8c8c;color:#fff}.wcal .wd.t例假{background:#5b7fa6;color:#fff}.wcal .wd.t特休{background:#BE5A34;color:#fff}.wcal .wd.t可{background:#3d9a62;color:#fff}.wcal .wd.t國定假日{background:#d9534f;color:#fff}
+.wcal .wd.t休{background:#8c8c8c;color:#fff}.wcal .wd.t例假{background:#5b7fa6;color:#fff}.wcal .wd.t特休{background:#BE5A34;color:#fff}.wcal .wd.t可{background:#3d9a62;color:#fff}.wcal .wd.t國定假日{background:#d9534f;color:#fff}.wcal .wd.t時段{background:#e0a030;color:#fff}
+.wcal .wd.t時段 b,.wcal .wd.t可 b{font-size:9px;line-height:1.1;text-align:center}
+.wtrow{display:flex;align-items:center;gap:6px;margin-top:8px;font-size:14px}.wtrow span{flex:1}.wtrow select{padding:6px;border:1px solid var(--border);border-radius:8px;font-size:14px;background:#fff}
 .hwcard{background:#fff7ee;border:1px solid #f0c99a;border-radius:12px;padding:12px 14px;margin-bottom:12px;cursor:pointer;font-size:14px;line-height:1.6}
 .hwrow{border-top:1px solid var(--border);padding:12px 0}.hwrow:first-child{border-top:0}
 .hwbtns{display:flex;gap:8px;margin-top:8px}.hwbtns button{flex:1;padding:10px 0;border-radius:8px;border:1px solid var(--border);background:#fff;font-size:15px}
@@ -512,7 +515,7 @@ input[type="date"].input,input[type="time"].input{-webkit-appearance:none;appear
 </div>
 
 <div class="toast" id="toast"></div>
-<div style="position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) - 10px);left:30px;font-size:9px;color:#ccc;pointer-events:none;z-index:10000">v2.45.0</div>
+<div style="position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) - 10px);left:30px;font-size:9px;color:#ccc;pointer-events:none;z-index:10000">v2.46.0</div>
 
 <script>
 const LIFF_ID = '2011700774-SyRPvpY4';
@@ -2512,7 +2515,7 @@ async function renderAllSchedule() {
 init();
 
 // ===== 劃假（兩週一段，2027 起；後端：Supabase 雲端小程式 staff）=====
-let wishData = null, wishMap = {}, wishSwap = {}, wishKeep = {}, wishRest = {}, wishMoving = null, wishPick = '例假', wishIdx = 0, wishMaps = [], wishSwaps = [], wishKeeps = [], wishRests = [];
+let wishTimes = {}, wishTimeMaps = [], wishData = null, wishMap = {}, wishSwap = {}, wishKeep = {}, wishRest = {}, wishMoving = null, wishPick = '例假', wishIdx = 0, wishMaps = [], wishSwaps = [], wishKeeps = [], wishRests = [];
 function wishP() { return wishData.periods[wishIdx]; }
 const WDOW = ['日','一','二','三','四','五','六'];
 function mdStr(ds) { return Number(ds.slice(5, 7)) + '/' + Number(ds.slice(8, 10)); }
@@ -2531,6 +2534,7 @@ async function openWish() {
     wishData = r; wishIdx = 0;
     wishMaps = r.periods.map(p => { const m = {}; (p.wishes || []).forEach(w => { m[w.work_date] = w.wish_type; }); return m; });
     if (r.employment_type === '正職') r.periods.forEach((p, i) => { Object.keys(wishMaps[i]).forEach(d => { if (wishHol(d)) delete wishMaps[i][d]; }); });   // 國定假日本來就放假，舊的劃假清掉
+    wishTimeMaps = r.periods.map(p => { const m = {}; (p.wishes || []).forEach(w => { if (w.from || w.to) m[w.work_date] = {from: w.from || '', to: w.to || ''}; }); return m; });
     wishSwaps = r.periods.map(p => { const m = {}; (p.swaps || []).forEach(x => { m[x.holiday_date] = x.swap_date; }); return m; });
     wishKeeps = r.periods.map(p => { const m = {}; (p.keeps || []).forEach(h => { m[h] = true; }); return m; });
     wishRests = r.periods.map(p => { const m = {}; (p.rests || []).forEach(h => { m[h] = true; }); return m; });
@@ -2548,21 +2552,21 @@ function wishTrialOpen(type) {
     periods: [mk(1, '2027-01-01', '2027-01-14', 'open'), mk(2, '2027-01-15', '2027-01-28', 'early')],
     holidays: [{date: '2027-01-01', name: '元旦', double_pay: true}, {date: '2027-02-06', name: '除夕', double_pay: true}, {date: '2027-02-08', name: '春節', double_pay: true}]};
   wishIdx = 0; wishMaps = wishData.periods.map(() => ({})); wishSwaps = wishData.periods.map(() => ({}));
-  wishKeeps = wishData.periods.map(() => ({})); wishRests = wishData.periods.map(() => ({})); wishMoving = null;
+  wishKeeps = wishData.periods.map(() => ({})); wishRests = wishData.periods.map(() => ({})); wishTimeMaps = wishData.periods.map(() => ({})); wishMoving = null;
   wishSel(0);
 }
 // 兼職每一段只能用一種畫法（可 或 休）；換另一種要先清掉目前劃的
 function wishPickSet(t) {
-  const other = t === '可' ? '休' : '可', n = wishCount(other);
+  const other = t === '可' ? '休' : '可', n = wishModeCount(other);
   if (n && wishPick !== t) {
     if (!confirm('這一段已經劃了 ' + n + ' 天「' + (other === '可' ? '可以上班' : '不能上班') + '」。換成「' + (t === '可' ? '可以上班' : '不能上班') + '」會清掉這些日期，確定嗎？')) return;
-    Object.keys(wishMap).forEach(d => { if (wishMap[d] === other) delete wishMap[d]; });
+    Object.keys(wishMap).forEach(d => { if (wishMap[d] === other || (other === '休' && wishMap[d] === '時段')) { delete wishMap[d]; delete wishTimes[d]; } });
   }
   wishPick = t; renderWish();
 }
 function wishSel(i) {
-  wishIdx = i; wishMap = wishMaps[i]; wishSwap = wishSwaps[i]; wishKeep = wishKeeps[i]; wishRest = wishRests[i]; wishMoving = null;
-  wishPick = wishData.employment_type === '正職' ? '例假' : (wishCount('休') && !wishCount('可') ? '休' : '可');
+  wishIdx = i; wishMap = wishMaps[i]; wishSwap = wishSwaps[i]; wishKeep = wishKeeps[i]; wishRest = wishRests[i]; wishTimes = wishTimeMaps[i] || (wishTimeMaps[i] = {}); wishMoving = null;
+  wishPick = wishData.employment_type === '正職' ? '例假' : ((wishCount('休') || wishCount('時段')) && !wishCount('可') ? '休' : '可');
   renderWish();
 }
 // 這一段裡的國定假日（正職：預設照休，可換到別天或保留）
@@ -2582,10 +2586,33 @@ function wishCal() {
       else { cls += ' hol'; sub = '國定假日'; }
     } else if (hol) { cls += ' hol'; sub = '雙倍'; }
     if (full && tgt[ds]) { cls += ' t國定假日'; label = '國'; }
+    if (!full && wishTimes[ds] && (t === '可' || t === '時段')) label = wishTimeLabel(wishTimes[ds]);
     h += '<div class="wd' + (dw === 0 || dw === 6 ? ' we' : '') + cls + '" onclick="wishTap(\'' + ds + '\')">' +
       mdStr(ds) + (label ? '<b>' + label + '</b>' : sub ? '<i>' + sub + '</i>' : '') + '</div>';
   });
   return h + '</div>';
+}
+function wishModeCount(t) { return wishCount(t) + (t === '休' ? wishCount('時段') : 0); }
+function wishTimeLabel(x) { return x.from && x.to ? x.from + '<br>' + x.to : x.from ? x.from + '後' : '~' + x.to; }
+// 兼職：日曆下面列出點過的日期，各自可以選時間（不選＝整天）
+function wishTimeList() {
+  const ds = Object.keys(wishMap).filter(d => ['可', '休', '時段'].includes(wishMap[d])).sort();
+  if (!ds.length) return '';
+  const slots = []; for (let m = 11 * 60; m <= 18 * 60 + 30; m += 30) slots.push(String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'));
+  const sel = (d, k, blank) => '<select onchange="wishTimeSet(\'' + d + '\',\'' + k + '\',this.value)"' + (wishP().open ? '' : ' disabled') + '><option value="">' + blank + '</option>' +
+    slots.map(v => '<option' + ((wishTimes[d] || {})[k] === v ? ' selected' : '') + '>' + v + '</option>').join('') + '</select>';
+  return '<div style="margin-top:12px;border-top:1px solid var(--border);padding-top:8px"><div style="font-size:13px;font-weight:600">' +
+    (wishPick === '可' ? '可以上班的時間（不選＝整天）' : '某天只有部分時間可以？在這裡選（不選＝整天不能）') + '</div>' +
+    ds.map(d => '<div class="wtrow"><span>' + mdStr(d) + '（' + WDOW[wdNum(d)] + '）' + (wishMap[d] === '休' ? '<i style="font-style:normal;color:#999;font-size:12px"> 整天不能</i>' : wishMap[d] === '時段' ? '<i style="font-style:normal;color:#b07d10;font-size:12px"> 這段可以</i>' : '') + '</span>' +
+      sel(d, 'from', '幾點以後') + sel(d, 'to', '幾點以前') + '</div>').join('') + '</div>';
+}
+function wishTimeSet(d, k, v) {
+  const x = Object.assign({from: '', to: ''}, wishTimes[d]); x[k] = v;
+  if (x.from && x.to && x.from >= x.to) { toast('「幾點以後」要早於「幾點以前」'); return renderWish(); }
+  if (x.from || x.to) wishTimes[d] = x; else delete wishTimes[d];
+  if (wishMap[d] === '休' && wishTimes[d]) wishMap[d] = '時段';
+  else if (wishMap[d] === '時段' && !wishTimes[d]) wishMap[d] = '休';
+  renderWish();
 }
 function wishCount(t) { return Object.values(wishMap).filter(x => x === t).length; }
 function wishCountAll(t) { return wishMaps.reduce((n, m) => n + Object.values(m).filter(x => x === t).length, 0); }
@@ -2622,7 +2649,8 @@ function renderWish() {
     h += '<div class="card"><div style="font-weight:600">選「可」或「休」，再點日期</div>' +
       '<div class="wchips">' + ['可', '休'].map(t => '<div class="wchip' + (wishPick === t ? ' on' : '') + '" onclick="wishPickSet(\'' + t + '\')">' + (t === '可' ? '可以上班' : '不能上班') + '</div>').join('') + '</div>' +
       wishCal() +
-      '<div style="font-size:13px;margin-top:10px">可以上班 ' + wishCount('可') + ' 天・不能上班 ' + wishCount('休') + ' 天</div>' +
+      '<div style="font-size:13px;margin-top:10px">可以上班 ' + wishCount('可') + ' 天・不能上班 ' + wishCount('休') + ' 天' + (wishCount('時段') ? '・部分時間可以 ' + wishCount('時段') + ' 天' : '') + '</div>' +
+      wishTimeList() +
       '<div style="font-size:12px;color:#999;margin-top:6px">有點「可」的人，只會排在「可」的日子；只點「不能上班」的人，除了這幾天都可能排班。再點一次同一天可以取消。</div>' +
       '<div style="font-size:12px;color:#BE5A34;margin-top:4px">紅框＝國定假日（上班領雙倍薪）</div></div>';
   }
@@ -2633,7 +2661,7 @@ function renderWish() {
 function wishTap(ds) {
   if (!wishP().open) return;
   if (wishData.employment_type !== '正職') {
-    if (wishMap[ds] === wishPick) delete wishMap[ds]; else { if (wishCount(wishPick === '可' ? '休' : '可')) return toast('這一段已經用「' + (wishPick === '可' ? '不能上班' : '可以上班') + '」劃了，要換請先按上面的選項'); wishMap[ds] = wishPick; }
+    if (wishMap[ds] === wishPick || (wishPick === '休' && wishMap[ds] === '時段')) { delete wishMap[ds]; delete wishTimes[ds]; } else { if (wishModeCount(wishPick === '可' ? '休' : '可')) return toast('這一段已經用「' + (wishPick === '可' ? '不能上班' : '可以上班') + '」劃了，要換請先按上面的選項'); wishMap[ds] = wishPick; }
     renderWish(); return;
   }
   if (wishHol(ds)) { if (wishRest[ds]) { delete wishRest[ds]; return renderWish(); } wishSheet(ds); return; }   // 點國定假日那一格：已選休就再點取消；否則跳出選單，只有「國定假日」
@@ -2761,7 +2789,7 @@ async function saveWish() {
   const btn = document.getElementById('wishBtn');
   btn.disabled = true; btn.textContent = '送出中...';
   try {
-    const wishes = Object.keys(wishMap).sort().map(d => ({ work_date: d, wish_type: wishMap[d] }));
+    const wishes = Object.keys(wishMap).sort().map(d => Object.assign({ work_date: d, wish_type: wishMap[d] }, (wishMap[d] === '可' || wishMap[d] === '時段') && wishTimes[d] ? wishTimes[d] : {}));
     const swaps = wishData.employment_type === '正職' ? wishPeriodHols().map(x => wishKeep[x.date] ? {holiday_date: x.date, keep: true} : wishRest[x.date] ? {holiday_date: x.date, rest: true} : wishSwap[x.date] ? {holiday_date: x.date, swap_date: wishSwap[x.date]} : null).filter(Boolean) : [];
     const p = wishP();
     const res = await staffCall('wishSave', { period_id: p.period_id, wishes, swaps });
@@ -2784,11 +2812,11 @@ function renderWishOverview(r) {
     '<div style="font-size:13px;color:#666;margin-top:4px">' + mdStr(p.wish_open) + '–' + mdStr(p.wish_close) + ' 劃假・已送出 ' + done + ' / ' + r.staff.length + ' 人</div></div><div class="card">';
   r.staff.forEach((s, i) => {
     const cnt = t => s.wishes.filter(w => w.wish_type === t).length;
-    const types = s.employment_type === '兼職' ? ['可', '休'] : ['例假', '特休'];
-    const summary = types.map(t => t + ' ' + cnt(t)).join('・') + (s.swaps.length ? '・調移 ' + s.swaps.length : '');
+    const types = s.employment_type === '兼職' ? ['可', '休', '時段'] : ['例假', '特休'];
+    const summary = types.filter(t => t !== '時段' || cnt(t)).map(t => (t === '時段' ? '部分時間' : t) + ' ' + cnt(t)).join('・') + (s.swaps.length ? '・調移 ' + s.swaps.length : '');
     const detail = types.map(t => {
-      const ds = s.wishes.filter(w => w.wish_type === t).map(w => mdStr(w.work_date));
-      return ds.length ? t + '：' + ds.join('、') : '';
+      const ds = s.wishes.filter(w => w.wish_type === t).map(w => mdStr(w.work_date) + (w.from || w.to ? '（' + (w.from && w.to ? w.from + '–' + w.to : w.from ? w.from + ' 以後' : w.to + ' 以前') + '）' : ''));
+      return ds.length ? (t === '時段' ? '部分時間可以' : t) + '：' + ds.join('、') : '';
     }).concat(s.swaps.map(x => '國定假日 ' + mdStr(x.holiday_date) + ' 換到 ' + mdStr(x.swap_date))).filter(Boolean).join('<br>') || '沒有劃';
     h += '<div class="list-item" style="cursor:pointer" onclick="var e=document.getElementById(\'wd' + i + '\');e.style.display=e.style.display===\'none\'?\'block\':\'none\'">' +
       '<div><div style="font-size:14px;font-weight:500">' + esc(s.name) + ' <span style="font-size:11px;color:#999">' + esc(s.employment_type || '') + '</span></div>' +
