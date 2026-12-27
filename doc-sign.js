@@ -1,10 +1,11 @@
 /*
  * ===== 版本紀錄（最新在最上面）=====
  * 檔名：doc-sign.js（員工端「文件簽署」）｜放在 GitHub Pages：mountaintown-liff，由 app.html 載入
+ * 2026-12-27-02  下載改用 app.html 的 openExternal（員工系統搬出 LINE，平常不載入 LINE 元件）
  * 2026-12-27-01  05:20  新建（負責人 12/27「可以寫」）：文件清單、看全文、同意電子簽署、手寫簽名、改簽紙本、下載
  *                       後端 staff：docList／docOpen／docSign／docPaper。PDF 用 lib/pdf.min.js（pdf.js 3.11.174，放在同一個 repo）顯示。
  * 這個檔案是公開的：不含員工資料，文件登入後才由後端提供（5 分鐘臨時連結）。
- * 用到 app.html 的：staffCall、show、toast、esc、lineIn、isInClientSafe
+ * 用到 app.html 的：staffCall、show、toast、esc、inLineApp、openExternal
  * ====================================
  */
 (function () {
@@ -189,10 +190,10 @@
   // 下載：LINE 裡不能直接存檔，改用手機瀏覽器打開；連結 5 分鐘有效，所以每次重新拿
   async function download() {
     try {
-      var inLine = isInClientSafe(), w = inLine ? null : window.open('', '_blank');
+      var inLine = inLineApp(), w = inLine ? null : window.open('', '_blank');
       var r = await staffCall('docOpen', { doc_id: cur.r.doc_id });
       if (r.error) { if (w) w.close(); throw new Error(r.error); }
-      if (inLine) liff.openWindow({ url: r.download, external: true });
+      if (inLine) openExternal(r.download);
       else if (w) w.location.href = r.download; else location.href = r.download;
     } catch (e) { toast('❌ ' + (e.message || e), 4000); }
   }
