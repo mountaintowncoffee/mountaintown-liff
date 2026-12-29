@@ -1008,6 +1008,7 @@ async function init() {
 // 舊版（v2.52 以前）已經登入的裝置：不用重登，直接換成新的員工通行證
 async function upgradeOld() {
   const g = lsGet(GKEY);
+  if (g && String(g.token || '').startsWith('s.')) { lsSet(SKEY, {token: g.token, method: 'google', email: g.email || ''}); lsSet(GKEY, null); return; }   // 後端先換新時，舊畫面拿到的就是新通行證
   if (g && g.token && g.exp > Date.now()) {
     const r = await rawCall('sessionUpgrade', {sessionToken: g.token});
     if (r.ok) { saveSession({...r, email: g.email}); return; }
