@@ -6,6 +6,7 @@
                              打開時不再等 LINE 連線（LINE 只在按「用 LINE 登入／綁定 LINE」時才載入）。邀請連結 ?invite= 會自動帶入邀請碼；
                              首頁提醒還沒綁定 LINE、還沒加官方帳號好友；「我的帳號」可產生 8 位數登入碼給 iPhone 桌面圖示用。
                              在 LINE 裡打開：LINE_MODE='notice' 只提醒改用瀏覽器；改成 'closed' 就只剩「用瀏覽器打開」（後端 staff 2026-12-27-04）
+ v2.52.1  2026-12-30 05:15  修「補助申請（負責人試用）」看不到：負責人打開「薪資休假」預設是第一位員工，沒有「自己」這頁，改成負責人看哪位員工都會出現試用卡片（假資料）
  v2.52.0  2026-12-27 04:25  負責人 12/27「可以寫」：首頁多「文件簽署」（看全文、同意電子簽署、手寫簽名、改簽紙本、下載），有待簽文件時首頁顯示提示卡；程式在 doc-sign.js
  v2.51.0  2026-12-27 05:00  補助線上申請（負責人 12/27「可以寫」）：「薪資休假」加「補助申請」（正職滿 6 個月）：運動單次費用、長期會費（收據傳一次，每月 1 張現場照片）、休假活動；負責人在「審核」核准或退回、看照片；負責人在「薪資休假」可試用（假資料）。後端 staff 2026-12-27-02。
  v2.50.0  2026-12-27 03:45  負責人「可以寫」：新人綁定改輸入 6 位數邀請碼（原本是選姓名），輸入後先問「你是○○嗎」再綁定（後端 staff 2026-12-27-01）。
@@ -774,7 +775,7 @@ function renderProfile() {
   });
   html += '<div class="hint" style="text-align:center">有請假的假別，點一下可以看日期</div></div>';
   if (p.employee_id === window.myEmployeeId && window.myLaborType === '正職') { html += '<div class="card" id="profHoliday" style="display:none"></div>'; setTimeout(loadProfHoliday, 0); }
-  if (p.employee_id === window.myEmployeeId) { html += '<div class="card" id="profSubsidy" style="display:none"></div>'; setTimeout(loadSubsidyCard, 0); }
+  if (p.employee_id === window.myEmployeeId || window.myRole === '負責人') { html += '<div class="card" id="profSubsidy" style="display:none"></div>'; setTimeout(loadSubsidyCard, 0); }
 
   // 到期處理
   r.expiry_cards.forEach(c => {
