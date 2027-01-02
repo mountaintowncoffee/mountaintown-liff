@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：index.html（liff index，員工端 LIFF 入口頁）　｜　放在 GitHub Pages：mountaintown-liff
+ 2027-01-02-01  縮短打卡載入時間（負責人 1/2「可以寫」）：先用存在這台裝置的 app.html，沒有才下載；新版由 app.html 最上面的 mtUpdate 在背景檢查。
  2026-12-19-01  加桌面圖示（白花貓）和桌面名稱「貓燙員工系統」。
 -->
 <html lang="zh-TW">
@@ -26,29 +27,40 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;backgrou
 <body>
 <!--
   這是外殼頁面，幾乎不需要再更新。
-  真正的畫面與功能都在 app.html 裡，每次都用當下時間戳記當參數去抓取，
-  確保 LINE 的內建瀏覽器快取不會卡住舊版本，以後更新只需要換 app.html。
+  真正的畫面與功能都在 app.html 裡：這台裝置存過就先用存的，同時在背景檢查新版（app.html 的 mtUpdate）；
+  沒存過、或存的不完整，就重新下載。以後更新只需要換 app.html。
 -->
 <div class="boot" id="bootScreen">
   <div class="spinner"></div>
   <div style="font-size:14px">載入中...</div>
 </div>
 <script>
-fetch('app.html?v=' + Date.now(), { cache: 'no-store' })
-  .then(function (r) {
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    return r.text();
-  })
-  .then(function (html) {
-    document.open();
-    document.write(html);
-    document.close();
-  })
-  .catch(function (e) {
-    document.getElementById('bootScreen').innerHTML =
-      '<div style="padding:24px;text-align:center;color:#c62828">載入失敗，請重新整理：' +
-      (e && e.message ? e.message : e) + '</div>';
-  });
+function go(html) {
+  window.mtHtml = html;
+  document.open(); document.write(html); document.close();
+}
+var saved = null;
+try { saved = localStorage.getItem('mtApp'); } catch (e) {}
+if (saved && saved.indexOf('mtUpdate') > 0 && /<\/html>\s*$/.test(saved)) {
+  // 等這一頁讀完才能整頁換掉
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { setTimeout(function () { go(saved); }, 0); });
+  else go(saved);
+} else {
+  fetch('app.html?v=' + Date.now(), { cache: 'no-store' })
+    .then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.text();
+    })
+    .then(function (html) {
+      try { localStorage.setItem('mtApp', html); } catch (e) {}
+      go(html);
+    })
+    .catch(function (e) {
+      document.getElementById('bootScreen').innerHTML =
+        '<div style="padding:24px;text-align:center;color:#c62828">載入失敗，請重新整理：' +
+        (e && e.message ? e.message : e) + '</div>';
+    });
+}
 </script>
 </body>
 </html>

@@ -2,6 +2,9 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：app.html　｜　放在 GitHub Pages：mountaintown-liff（畫面左下角的小字就是這裡的版本）
+ v2.54.0  2027-01-02  縮短打卡載入時間（負責人 1/2「可以寫」）：1. 登入過的裝置先顯示選單，身分在背景確認，並先讀好打卡狀態；
+                             2. 網頁存在這台裝置，沒有新版就直接用，有新版時在選單畫面換上（最上面的 mtUpdate，和 index.html 搭配）；
+                             3. 進打卡頁就開始定位，只用 30 秒內的位置；用提前的位置打卡不在範圍內時，會自動重新定位再試一次。
  v2.53.0  2026-12-31  員工系統搬出 LINE（負責人 12/27「可以寫」）：預設在手機瀏覽器或桌面圖示打開，LINE 或 Google 擇一登入，有在用就自動延長；
                              打開時不再等 LINE 連線（LINE 只在按「用 LINE 登入／綁定 LINE」時才載入）。邀請連結 ?invite= 會自動帶入邀請碼；
                              首頁提醒還沒綁定 LINE、還沒加官方帳號好友；「我的帳號」可產生 8 位數登入碼給 iPhone 桌面圖示用。
@@ -107,6 +110,33 @@
 <meta name="apple-mobile-web-app-title" content="貓燙員工系統">
 <meta name="application-name" content="貓燙員工系統">
 <title>貓燙員工系統</title>
+<script>
+// 網頁存在這台裝置（localStorage mtApp，index.html 會先拿來用）：這裡在背景檢查新版。獨立一段，後面的程式就算有錯也能更新。
+(function () {
+  var KEY = 'mtApp', AT = 'mtAppReload', next = false, last = 0;
+  function get() { try { return localStorage.getItem(KEY); } catch (e) { return null; } }
+  function swap() {   // 只在選單畫面、沒有跳出視窗時換上；10 分鐘內最多一次
+    var m = document.getElementById('sMenu'), g = document.getElementById('gAsk'), t = 0;
+    if (!next || !window.mtFailed && (!m || !m.classList.contains('active') || g && g.style.display === 'flex')) return;
+    try { t = Number(sessionStorage.getItem(AT) || 0); if (Date.now() - t < 600000) return; sessionStorage.setItem(AT, String(Date.now())); } catch (e) { return; }
+    next = false; location.replace(location.origin + location.pathname);
+  }
+  window.mtUpdate = function () {
+    if (Date.now() - last < 60000) return swap();
+    last = Date.now();
+    fetch('app.html', { cache: 'no-cache' }).then(function (r) { if (!r.ok) throw 0; return r.text(); }).then(function (t) {
+      if (t.indexOf('mtUpdate') < 0 || !/<\/html>\s*$/.test(t)) return;   // 沒有下載完整就不存
+      var old = get(); if (old === t) return;
+      try { localStorage.setItem(KEY, t); } catch (e) { try { localStorage.removeItem(KEY); } catch (x) {} return; }
+      if (old && window.mtHtml && window.mtHtml !== t) { next = true; swap(); }
+    }).catch(function () {});
+  };
+  window.mtSwap = swap;
+  setTimeout(window.mtUpdate, 1500);   // 先讓選單和打卡狀態載入
+  setTimeout(function () { if (!window.mtReady) { window.mtFailed = true; swap(); } }, 15000);   // 程式沒有跑起來：有新版就換
+  document.addEventListener('visibilitychange', function () { if (!document.hidden && Date.now() - last > 3600000) window.mtUpdate(); });
+})();
+</script>
 <script src="https://accounts.google.com/gsi/client" async></script>
 <style>
 :root {
@@ -559,7 +589,7 @@ input[type="date"].input,input[type="time"].input{-webkit-appearance:none;appear
 </div>
 
 <div class="toast" id="toast"></div>
-<div style="position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) - 10px);left:30px;font-size:9px;color:#ccc;pointer-events:none;z-index:10000">v2.53.0</div>
+<div style="position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) - 10px);left:30px;font-size:9px;color:#ccc;pointer-events:none;z-index:10000">v2.54.0</div>
 
 <script>
 const LIFF_ID = '2011700774-SyRPvpY4';
@@ -576,8 +606,9 @@ const GKEY = 'mtStaffGoogle';    // 舊版的 Google 通行證，第一次打開
 const lsGet = (k) => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } };
 const lsSet = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
 function session() { const s = lsGet(SKEY); return s && s.token ? s : null; }
-function saveSession(r) { lsSet(SKEY, {token: r.sessionToken, method: r.method, email: r.email || ''}); lsSet(GKEY, null); }
-function clearSession() { lsSet(SKEY, null); lsSet(GKEY, null); }
+const MEKEY = 'mtStaffMe';        // 上次確認過的姓名和身分：先顯示選單用，權限仍由後端檢查
+function saveSession(r) { lsSet(MEKEY, null); lsSet(SKEY, {token: r.sessionToken, method: r.method, email: r.email || ''}); lsSet(GKEY, null); }
+function clearSession() { lsSet(MEKEY, null); clockPre = null; lsSet(SKEY, null); lsSet(GKEY, null); }
 const inLineApp = () => /\bLine\//i.test(navigator.userAgent);   // LINE 的內建瀏覽器（含 LIFF）
 // LINE 登入元件（LIFF）：只有用到 LINE 時才載入，LINE 連不上也不影響其他功能
 let liffReady = null;
@@ -608,6 +639,7 @@ function cleanLoginUrl() {
   try { Object.keys(localStorage).filter(k => k.indexOf('LIFF_STORE:' + LIFF_ID + ':loginTmp') === 0).forEach(k => localStorage.removeItem(k)); } catch (e) {}
 }
 
+let clockPre = null;   // 先讀好的打卡狀態 {t 時間, p 結果}
 let clockTimer = null, busy = false, attY = 0, attM = 0;
 
 // ─ 工具 ─
@@ -625,7 +657,8 @@ function show(id) {
   document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
   document.getElementById(id).classList.add('active');
   if (clockTimer) { clearInterval(clockTimer); clockTimer = null; }
-  if (id === 'sClock') startClock();
+  if (id === 'sClock') startClock(); else stopPre();
+  if (id === 'sMenu' && window.mtSwap) mtSwap();
 }
 function fmt(iso) {
   if (!iso) return '—';
@@ -958,6 +991,7 @@ async function manualTokenExchange(q) {
 }
 
 async function init() {
+  window.mtReady = true;
   buildTime24();
   loadTicker = setInterval(() => {
     const L = document.getElementById('sLoading');
@@ -1047,26 +1081,37 @@ async function completeLine() {
 function lineOut() { try { if (!liff.isInClient()) liff.logout(); } catch (e) {} }
 
 // 登入後（LINE 或 Google）：讀自己的資料，進首頁或綁定姓名
+function enterMenu(emp) {
+  document.getElementById('outBanner').style.display = inLineApp() ? '' : 'none';
+  document.getElementById('welcome').textContent = 'Hello~' + emp.name;
+  applyRole(emp);
+  show('sMenu');
+  warmClock();
+}
 async function afterLogin() {
+  const last = lsGet(MEKEY), early = !!(last && last.employee_id && last.name);
+  if (early) enterMenu(last);              // 先顯示選單，身分在背景確認
   try {
     setStep('取得員工資料');
-    const r = await meCall('getMe');
+    const tk = (session() || {}).token, r = await meCall('getMe');
+    if ((session() || {}).token !== tk && r.code !== 'AUTH') return;   // 等的時候已經登出或換人
     if (r.code === 'AUTH') return;   // 登入過期：apiPost 會帶回登入畫面
-    if (r.error) throw new Error(r.error);
+    if (r.error) { lsSet(MEKEY, null); throw new Error(r.error); }
     if (r.bound) {
       lsSet(IKEY, null);
-      document.getElementById('outBanner').style.display = inLineApp() ? '' : 'none';
-      document.getElementById('welcome').textContent = 'Hello~' + r.employee.name;
-      applyRole(r.employee);
-      show('sMenu');
+      const e = r.employee;
+      lsSet(MEKEY, {employee_id: e.employee_id, name: e.name, role: e.role, employment_type: e.employment_type});
+      if (early) { document.getElementById('welcome').textContent = 'Hello~' + e.name; applyRole(e); }   // 可能已經點進打卡頁，不切換畫面
+      else enterMenu(e);
       loadHolidayBanner();
       loadOvertimeBanner();
       if (window.loadDocBanner) loadDocBanner();
       await loadNotify();
-      await maybeAskProfile(r.employee);
+      await maybeAskProfile(e);
       maybeAskGoogle();
     } else { clearSession(); showLoginChoice(); }
   } catch (e) {
+    if (early) { toast('❌ ' + (e.message || e), 5000); return; }
     document.getElementById('sLoading').innerHTML =
       '<div style="padding:24px;color:#c62828;text-align:center">載入失敗（' + esc(curStep) + '）：' + esc(e.message || e) +
       '<div style="margin-top:16px"><button class="btn btn-primary" onclick="location.replace(location.origin + location.pathname)">重新載入</button></div></div>';
@@ -1381,7 +1426,13 @@ function startClock() {
   }
   tick(); clockTimer = setInterval(tick, 1000);
   const ls = document.getElementById('locStatus'); ls.textContent = ''; ls.className = 'loc-status';
-  loadClock();
+  loadClock(true);
+  startPre();
+}
+// 打卡狀態先讀好：顯示選單時就先問後端，30 秒內點進打卡頁直接用
+function warmClock() {
+  const x = clockPre = {t: Date.now(), p: clockCall('clockStatus')};
+  x.p.catch(() => { if (clockPre === x) clockPre = null; });
 }
 
 const LEAVE_NAME = {'休': '休息日', '例': '例假', '特': '特休', '餘': '餘假', '事': '事假', '病': '病假', '生': '生理假', '颱': '颱風假', '公': '公假', '國': '國定假日'};
@@ -1392,10 +1443,12 @@ function shiftDesc(s) {
   return s.start + '–' + s.end + (s.shift_code === 'W' ? ' · 工作室' : s.position ? ' · ' + s.position : '');
 }
 
-async function loadClock() {
+async function loadClock(pre) {
+  const warm = pre && clockPre && Date.now() - clockPre.t < 30000 ? clockPre.p : null;
+  clockPre = null;
   const sched = document.getElementById('schedLine'), st = document.getElementById('clockStatus');
   try {
-    const r = await clockCall('clockStatus');
+    const r = warm && await warm.then(x => x.error ? null : x, () => null) || await clockCall('clockStatus');
     if (r.error) { st.innerHTML = '<span class="badge warn">' + esc(r.error) + '</span>'; return; }
     const s = r.schedule;
     if (!s) sched.textContent = '今日班表：未排班';
@@ -1568,8 +1621,37 @@ function getPos() {
     if (!navigator.geolocation) return rej(new Error('此裝置不支援定位'));
     navigator.geolocation.getCurrentPosition(res,
       e => rej(new Error(e.code === 1 ? '請允許 LINE 使用定位權限' : '無法取得定位，請到訊號較好的地方再試')),
-      {enableHighAccuracy: false, timeout: 10000, maximumAge: 0});     // 每次打卡都重新定位，不沿用舊位置（一般定位，不用 GPS）
+      {enableHighAccuracy: false, timeout: 10000, maximumAge: 0});     // 不用手機記住的舊位置（一般定位，不用 GPS）
   });
+}
+
+// 提前定位：進打卡頁就開始，停在這頁時每 25 秒更新一次（最多 2 分鐘）；打卡只用 30 秒內的位置
+// 這台裝置以前打過卡（允許過定位）才提前，第一次仍是按下打卡才問權限
+const GEOKEY = 'mtGeoOk', POS_AGE = 30000;
+let prePos = null, preTimer = null, preLeft = 0;
+function startPre() {
+  stopPre();
+  if (!lsGet(GEOKEY)) return;
+  preLeft = 5;
+  (function go() {
+    if (document.hidden || busy || preLeft-- <= 0) return;
+    const x = {t: 0}, old = prePos;
+    x.p = getPos().then(pos => { x.t = Date.now(); prePos = x; return pos; });
+    x.p.catch(() => { if (prePos === x) prePos = null; });
+    if (!old || !old.t) prePos = x;          // 更新中先保留上一個，不讓按下去的人多等
+    preTimer = setTimeout(go, 25000);
+  })();
+}
+function stopPre() { if (preTimer) clearTimeout(preTimer); preTimer = null; prePos = null; preLeft = 0; }
+document.addEventListener('visibilitychange', () => {   // 手機放下再拿起來：重新定位
+  if (!document.hidden && !busy && document.getElementById('sClock').classList.contains('active')) startPre();
+});
+async function posForPunch() {
+  const x = prePos; prePos = null;
+  if (x && (!x.t || Date.now() - x.t <= POS_AGE)) {
+    try { const pos = await x.p; if (Date.now() - x.t <= POS_AGE) return {pos, pre: true}; } catch (e) {}
+  }
+  return {pos: await getPos(), pre: false};
 }
 
 // 不在範圍內時，從後端訊息「距貓燙 820m … 需在 500 公尺內」算出「還差多少公尺」（取最近的打卡點）
@@ -1585,9 +1667,17 @@ async function doClock(type) {
   busy = true; applyButtons();
   try {
     setLoc('📍 取得定位中…');
-    const pos = await getPos();
+    let {pos, pre} = await posForPunch();
+    lsSet(GEOKEY, 1);
     setLoc('⏳ 打卡中…');
-    let r = await clockCall(type === 'in' ? 'clockIn' : 'clockOut', {lat: pos.coords.latitude, lng: pos.coords.longitude});
+    const send = () => clockCall(type === 'in' ? 'clockIn' : 'clockOut', {lat: pos.coords.latitude, lng: pos.coords.longitude});
+    let r = await send();
+    if (pre && (r.code === 'LOC_CONFIRM' || r.error && /不在打卡範圍內/.test(r.error))) {   // 提前的位置可能是走過來之前的：重新定位再試一次（這兩種都還沒有記錄）
+      setLoc('📍 重新定位中…');
+      pos = await getPos();
+      setLoc('⏳ 打卡中…');
+      r = await send();
+    }
     if (r.code === 'LOC_CONFIRM' || r.code === 'NOSCHED_CONFIRM') {   // 地點與班表不同、或今天沒排班：員工確定才打卡（會通知負責人）
       if (!confirm(r.message)) { setLoc('已取消打卡（沒有記錄）'); toast('已取消打卡'); busy = false; applyButtons(); return; }
       setLoc('⏳ 打卡中…');
@@ -1609,6 +1699,7 @@ async function doClock(type) {
   busy = false;
   await loadClock();
   applyButtons();
+  if (document.getElementById('sClock').classList.contains('active')) startPre();
 }
 
 // ─ 我的出勤 ─
