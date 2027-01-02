@@ -2,6 +2,9 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：app.html　｜　放在 GitHub Pages：mountaintown-liff（畫面左下角的小字就是這裡的版本）
+ v2.55.0  2027-01-02  負責人看員工的畫面、「營業額獎金」頁（負責人 1/2「可以寫」）：
+                             1. 首頁和「薪資休假」可以選員工，選了之後每一頁都是那位員工看到的內容，最上面有提示列；只能看，操作一律擋下（後端也擋）；
+                             2. 首頁加「營業額獎金」：本月累積營業額、月營業額獎金（正職）、日營業額獎金（從「薪資休假」移過來）。級距與規則由後端提供，不寫在網頁裡。
  v2.54.0  2027-01-02  縮短打卡載入時間（負責人 1/2「可以寫」）：1. 登入過的裝置先顯示選單，身分在背景確認，並先讀好打卡狀態；
                              2. 網頁存在這台裝置，沒有新版就直接用，有新版時在選單畫面換上（最上面的 mtUpdate，和 index.html 搭配）；
                              3. 進打卡頁就開始定位，只用 30 秒內的位置；用提前的位置打卡不在範圍內時，會自動重新定位再試一次。
@@ -162,6 +165,12 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;backgrou
 .btn-primary{background:var(--green);color:#fff}
 .btn-secondary{background:var(--border);color:var(--text)}
 .btn:disabled{opacity:.4}
+.vwbar{display:none;position:sticky;top:0;z-index:500;background:#3d2b24;color:#fff;padding:8px 12px;padding-top:max(8px,env(safe-area-inset-top,0px));font-size:13px;align-items:center;gap:8px;flex-wrap:wrap}
+.vwbar select{padding:6px 8px;border:none;border-radius:8px;font-size:15px;background:#fff;color:#222;max-width:45vw}
+.vwbar button{margin-left:auto;padding:8px 10px;border:none;border-radius:8px;font-size:13px;background:var(--green);color:#fff;cursor:pointer}
+body.viewing .vwbar{display:flex}
+body.viewing .header{padding-top:16px}
+body.viewing #ntBanner,body.viewing #outBanner,body.viewing .acct-btn{display:none!important}
 .menu-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .menu-item{background:var(--card);border-radius:var(--r);padding:20px 12px;text-align:center;box-shadow:0 1px 3px rgba(0,0,0,.08);cursor:pointer;border:1px solid var(--border)}
 .menu-item.soon{opacity:.5}
@@ -286,6 +295,8 @@ input[type="date"].input,input[type="time"].input{-webkit-appearance:none;appear
 </style>
 </head>
 <body>
+<!-- 負責人看員工的畫面時，每一頁最上面都顯示 -->
+<div class="vwbar" id="vwBar"><span>正在看</span><select id="vwSel" onchange="setViewAs(this.value)" aria-label="選擇員工"></select><span>的畫面（只能看）</span><button onclick="setViewAs('')">回到我的畫面</button></div>
 
 <!-- Loading -->
 <div class="loading" id="sLoading">
@@ -354,10 +365,12 @@ input[type="date"].input,input[type="time"].input{-webkit-appearance:none;appear
       <div class="menu-item" onclick="openReq()"><div class="menu-icon">📝</div><div class="menu-name">請假換班</div><div class="menu-sub">請假、和同事換班</div></div>
       <div class="menu-item" onclick="openWish()"><div class="menu-icon">✍️</div><div class="menu-name">劃假</div><div class="menu-sub">下兩週例假、可上班日</div></div>
       <div class="menu-item" onclick="openProfile()"><div class="menu-icon">💰</div><div class="menu-name">薪資休假</div><div class="menu-sub">薪資單、休假統計</div></div>
+      <div class="menu-item" onclick="openBonus()"><div class="menu-icon">📈</div><div class="menu-name">營業額獎金</div><div class="menu-sub">本月營業額、獎金</div></div>
       <div class="menu-item" onclick="openDocs()"><div class="menu-icon">📄</div><div class="menu-name">文件簽署</div><div class="menu-sub">約定書、確認書</div></div>
       <div class="menu-item" id="menuReview" style="display:none" onclick="openReview()"><div class="menu-icon">🗂️</div><div class="menu-name">審核</div><div class="menu-sub">待審核、已審核</div></div>
       <div class="menu-item" id="menuAnomaly" style="display:none" onclick="openAnomalies()"><div class="menu-icon">🔎</div><div class="menu-name">異常清單</div><div class="menu-sub">月底核對</div></div>
     </div>
+    <div class="card" id="vwPick" style="display:none;margin-top:12px"><label class="label" for="vwHome">查看員工看到的畫面</label><select class="select" id="vwHome" onchange="setViewAs(this.value)"></select></div>
   </div>
 </div>
 
@@ -547,6 +560,12 @@ input[type="date"].input,input[type="time"].input{-webkit-appearance:none;appear
   <div class="content" id="profBody"></div>
 </div>
 
+<!-- 營業額獎金：本月累積營業額、月獎金、日獎金 -->
+<div class="screen" id="sBonus">
+  <div class="header"><div class="header-wrap"><button class="back" onclick="show('sMenu')">‹</button><div class="header-title">營業額獎金</div></div></div>
+  <div class="content"><div id="bnMonth"></div><div id="bnDay"></div></div>
+</div>
+
 <!-- 補助申請：運動、休假活動 -->
 <div class="screen" id="sSubsidy">
   <div class="header"><div class="header-wrap"><button class="back" onclick="sbBack()">‹</button><div class="header-title" id="sbTitle">補助申請</div></div></div>
@@ -589,7 +608,7 @@ input[type="date"].input,input[type="time"].input{-webkit-appearance:none;appear
 </div>
 
 <div class="toast" id="toast"></div>
-<div style="position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) - 10px);left:30px;font-size:9px;color:#ccc;pointer-events:none;z-index:10000">v2.54.0</div>
+<div style="position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) - 10px);left:30px;font-size:9px;color:#ccc;pointer-events:none;z-index:10000">v2.55.0</div>
 
 <script>
 const LIFF_ID = '2011700774-SyRPvpY4';
@@ -670,6 +689,12 @@ function taipeiToday() { return new Date().toLocaleDateString('sv-SE', {timeZone
 async function apiPost(url, action, data = {}) {
   const me = session();
   if (!me) { showLoginChoice(); throw new Error('請先登入'); }
+  const vw = viewAs && !data.asOwner ? viewAs : '', seq = viewSeq;
+  if (data.asOwner) { data = {...data}; delete data.asOwner; }
+  if (vw) {   // 看員工的畫面：只讀取，一律走 staff，後端再檢查一次
+    if (!VIEW_READ.includes(action)) throw new Error('正在看員工的畫面，只能看，不能操作');
+    url = STAFF_API; data = {...data, viewAs: vw};
+  }
   let res;
   const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 40000);
   try {
@@ -683,12 +708,60 @@ async function apiPost(url, action, data = {}) {
     throw new Error(e && e.name === 'AbortError' ? '伺服器回應太慢（超過 40 秒），請稍後再試' : '連線失敗，請檢查網路後再試');
   } finally { clearTimeout(tm); }
   const r = await res.json();
+  if (seq !== viewSeq && VIEW_READ.includes(action) && r.code !== 'AUTH' && !(action === 'getMe' && !vw)) return new Promise(() => {});   // 等的時候換了人：丟掉舊的內容
   if (r.code === 'AUTH' && action !== 'lineLink') {
     const now = session();
     if (now && now.token !== me.token) return r;   // 已經重新登入，不要清掉新的
     clearSession(); toast('登入已過期，請重新登入'); setTimeout(() => { if (!session()) showLoginChoice(); }, 1200);
   }
   return r;
+}
+// ─ 負責人看員工的畫面 ─
+// 後端 staff/view_as.ts 有同一份清單；加新的讀取動作時兩邊都要加
+const VIEW_READ = ['getMe', 'clockStatus', 'employeeList', 'myMonthView', 'lateEarly', 'allSchedule', 'monthHolidays', 'wishGet', 'holidayMy',
+  'payslipGet', 'myPayslips', 'profileGet', 'otMy', 'bonusMy', 'bonusMonth', 'myLeaves', 'subsidyMy', 'subsidyPhotos', 'shxMy', 'myMakeups', 'docList', 'docOpen'];
+let viewAs = '', viewSeq = 0, realMe = null, viewBusy = false;      // 正在看誰（員工編號）；換人就加 1；登入的本人
+const VIEW_REOPEN = {sClock: () => show('sClock'), sMakeup: () => show('sClock'), sSched: () => openSched(), sLeave: () => openReq(), sWish: () => openWish(),
+  sPay: () => openProfile(), sPaySlip: () => openProfile(), sPayDispute: () => openProfile(), sSubsidy: () => openProfile(), sOvertime: () => openOvertime(), sBonus: () => openBonus(), sDocs: () => openDocs()};
+async function viewOptions(first) {
+  const list = (await ensureEmpList()).filter(x => x.employee_id !== (realMe || {}).employee_id);
+  return (first ? '<option value="">' + first + '</option>' : '') + list.map(x => '<option value="' + esc(x.employee_id) + '">' + esc(x.name) + '</option>').join('');
+}
+async function paintViewPick() {      // 首頁的選單：只有負責人
+  const own = !!realMe && realMe.role === '負責人';
+  document.getElementById('vwPick').style.display = own && !viewAs ? '' : 'none';
+  if (own) { const h = await viewOptions('請選擇員工'); document.getElementById('vwHome').innerHTML = h; }
+}
+async function setViewAs(id) {
+  if (viewBusy || !realMe || (id && realMe.role !== '負責人')) return;
+  viewBusy = true;
+  const back = (document.querySelector('.screen.active') || {}).id;
+  let emp = realMe;
+  try {
+    if (id) {
+      const opts = await viewOptions(''), r = await staffCall('getMe', {asOwner: true, viewAs: id});
+      if (r.error) throw new Error(r.error);
+      emp = r.employee; document.getElementById('vwSel').innerHTML = opts;
+    }
+  } catch (e) {
+    toast('❌ ' + (e.message || e), 4500); viewBusy = false;
+    document.getElementById('vwSel').value = viewAs;
+    ['vwHome', 'profPick'].forEach(x => { const el = document.getElementById(x); if (el) el.value = ''; });
+    return;
+  }
+  viewAs = id; viewSeq++; viewBusy = false;
+  // 上一個人的資料全部清掉
+  clockPre = null; lastState = null; profData = profEmp = paySlip = payView = null; hwData = otData = sbData = wishData = null;
+  hwBusy = holBusy = otBusy = sbBusy = false; holTrial = wishTrial = sbTrial = false; rqTab = '';
+  ['hwBanner', 'otBanner', 'docBanner'].forEach(x => { document.getElementById(x).style.display = 'none'; });
+  document.querySelectorAll('.wsheet').forEach(x => x.remove());
+  document.body.classList.toggle('viewing', !!id);
+  document.getElementById('vwSel').value = id;
+  document.getElementById('welcome').textContent = id ? emp.name + ' 的首頁' : 'Hello~' + emp.name;
+  applyRole(emp);
+  paintViewPick(); loadHolidayBanner(); loadOvertimeBanner(); if (window.loadDocBanner) loadDocBanner();
+  applyButtons(); window.scrollTo(0, 0);
+  (VIEW_REOPEN[back] || (() => show('sMenu')))();
 }
 const staffCall = (action, data) => apiPost(STAFF_API, action, data);   // 員工端（劃假）
 const clockCall = (action, data) => apiPost(CLOCK_API, action, {...data, inClient: inLineApp()});   // 打卡頁（讀取狀態、打卡、取消）
@@ -726,6 +799,14 @@ async function openProfile(empId) {
   show('sPay');
   if (empId !== undefined) profEmp = empId;
   const box = document.getElementById('profBody');
+  if (window.myRole === '負責人') {      // 負責人自己沒有這頁：選員工，看那位員工的畫面
+    box.innerHTML = '<div class="card"><label class="label" for="profPick">查看員工（負責人）</label><select class="select" id="profPick" onchange="setViewAs(this.value)"></select>' +
+      '<div class="hint" style="margin-top:8px">選擇後，每一頁都會顯示該員工看到的畫面，只能看、不能操作。特休到期的核准也在這裡：選擇員工後按「核准」或「退回」。</div></div>' +
+      '<div class="card" id="profSubsidy" style="display:none"></div>';
+    loadSubsidyCard();
+    const h = await viewOptions('請選擇員工'), sel = document.getElementById('profPick'); if (sel) sel.innerHTML = h;
+    return;
+  }
   box.innerHTML = '<div class="card" style="color:#999;font-size:14px">載入中…</div>';
   try {
     const r = await staffCall('profileGet', profEmp ? {employee_id: profEmp} : {});
@@ -736,30 +817,47 @@ async function openProfile(empId) {
   } catch (e) { box.innerHTML = '<div class="card" style="color:#c62828;font-size:14px">' + esc(e.message || e) + '</div>'; }
 }
 
-// 日營業額獎金（2027 起）：只顯示已算好的天；還在等關帳或打卡的天顯示「計算中」
+// ─ 營業額獎金（2027 起）：本月累積營業額、月獎金（正職）、日獎金；數字與規則文字都由後端提供 ─
 function ymOf(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); }
-let bonusMonth = ymOf(new Date());
+let bonusSeq = 0;
+function openBonus() { show('sBonus'); loadBonus(taipeiToday().slice(0, 7)); }
 async function loadBonus(m) {
-  bonusMonth = m;
-  const box = document.getElementById('profBonus');
-  if (!box) return;
-  if (m < '2027-01') { box.style.display = 'none'; return; }
-  try {
-    const r = await viewCall('bonusMy', {month: m});
-    if (r.error) { box.style.display = 'none'; return; }
-    const [y, mm] = m.split('-').map(Number), prev = ymOf(new Date(y, mm - 2, 1)), next = ymOf(new Date(y, mm, 1));
-    const rows = (r.days || []).map(d => d.status === '已算好'
+  const seq = ++bonusSeq, bm = document.getElementById('bnMonth'), bd = document.getElementById('bnDay');
+  const bad = (e) => '<div class="card" style="color:#c62828;font-size:14px">' + esc(e.message || e) + '</div>';
+  bm.innerHTML = '<div class="card" style="color:#999;font-size:14px">載入中…</div>'; bd.innerHTML = '';
+  const day = window.myRole === '負責人' ? Promise.resolve(null) : viewCall('bonusMy', {month: m}).catch(e => ({error: e.message || String(e)}));
+  try { const r = await viewCall('bonusMonth', {month: m}); if (seq !== bonusSeq) return; if (r.error) throw new Error(r.error); bm.innerHTML = bonusMonthHtml(r, m); }
+  catch (e) { if (seq !== bonusSeq) return; bm.innerHTML = bad(e); }
+  const d = await day; if (seq !== bonusSeq) return;
+  bd.innerHTML = !d ? '<div class="card" style="font-size:14px;color:#666">日營業額獎金：請先在首頁選擇員工，再打開這一頁。</div>' : d.error ? bad(d.error) : bonusDayHtml(d, m);
+}
+function bonusMonthHtml(r, m) {
+  const [y, mm] = m.split('-').map(Number), prev = ymOf(new Date(y, mm - 2, 1)), next = ymOf(new Date(y, mm, 1)), now = taipeiToday().slice(0, 7);
+  const line = (a, b) => '<div class="stat-row"><span style="color:#666">' + a + '</span><span>' + b + '</span></div>', x = r.monthly;
+  let h = '<div class="card"><div style="display:flex;justify-content:space-between;align-items:center">' +
+    '<button class="back" style="color:var(--green)' + (prev < '2027-01' ? ';visibility:hidden' : '') + '" aria-label="上個月" onclick="loadBonus(\'' + prev + '\')">‹</button><b>' + monthText(m) + '</b>' +
+    '<button class="back" style="color:var(--green);padding:4px 0 4px 12px' + (next > now ? ';visibility:hidden' : '') + '" aria-label="下個月" onclick="loadBonus(\'' + next + '\')">›</button></div>' +
+    '<div style="text-align:center;margin:8px 0 4px"><div style="font-size:13px;color:#666">' + (r.closed ? '當月營業額' : '本月累積營業額') + '</div><div style="font-size:30px;font-weight:700;font-variant-numeric:tabular-nums">' + money(r.revenue) + '</div>' +
+    '<div style="font-size:12px;color:#999">' + (r.through ? '算到 ' + mdOf(r.through) + (r.market > 0 ? '，含市集活動 ' + money(r.market) : '') : '還沒有營業額') + '</div></div>' +
+    (r.missing && r.missing.length ? '<div class="hint">' + r.missing.map(mdOf).join('、') + ' 還沒有營業額，補上後會更新。</div>' : '') + '</div>';
+  if (!x) return h;
+  h += '<div class="card"><div class="ps-h"><span>月營業額獎金</span><span>' + (x.eligible ? '<b>' + money(x.amount) + '</b> 元' : '') + '</span></div>' +
+    line('目前級距', x.level > 0 ? '第 ' + x.level + ' 級' : '未達第 1 級');
+  if (!x.eligible) h += line('領取資格', '目前不符合');
+  else if (!x.next) h += line('下一級', '已達最高級');
+  else if (!r.closed) h += line('離第 ' + x.next.level + ' 級（' + money(x.next.amount) + ' 元）', '還差 ' + money(x.next.gap));
+  return h + '<div class="hint">' + esc(x.note) + '</div></div>';
+}
+// 日獎金：只顯示已算好的天；還在等關帳或打卡的天顯示「計算中」
+function bonusDayHtml(r, m) {
+  const rows = (r.days || []).map(d => d.status === '已算好'
       ? '<div class="stat-row"><span style="color:#666">' + esc(mdOf(d.date)) + (d.holiday ? '（假日）' : '') + '</span><span>' +
           (d.amount > 0 ? '第 ' + d.level + ' 級　' + d.hours + ' 小時　<b>' + d.amount + '</b> 元' : '<span style="color:#999">未達門檻</span>') + '</span></div>' +
           (d.revenue != null ? '<div style="font-size:12px;color:#999;margin:-4px 0 6px;text-align:right">營業額 ' + Number(d.revenue).toLocaleString() + '</div>' : '')
       : '<div class="stat-row"><span style="color:#666">' + esc(mdOf(d.date)) + '</span><span style="color:#999">計算中（' + (d.status === '待關帳' ? '還沒關帳' : '打卡還沒齊') + '）</span></div>').join('');
-    box.innerHTML = '<div class="ps-h"><span>日營業額獎金　' + esc(m) + '</span><span><b>' + (r.total || 0) + '</b> 元</span></div>' +
-      (rows || '<div style="color:#999;font-size:14px">這個月還沒有資料</div>') +
-      '<div class="btn-row">' + (prev >= '2027-01' ? '<button class="btn btn-secondary" onclick="loadBonus(\'' + prev + '\')">‹ 上個月</button>' : '') +
-      (next <= ymOf(new Date()) ? '<button class="btn btn-secondary" onclick="loadBonus(\'' + next + '\')">下個月 ›</button>' : '') + '</div>' +
-      '<div class="hint">當天關帳、所有人打卡完成後才會算出金額；之後補卡、請假或加班核准，會自動重算。實際金額以薪資單為準。</div>';
-    box.style.display = '';
-  } catch (e) { box.style.display = 'none'; }
+  return '<div class="card"><div class="ps-h"><span>日營業額獎金　' + esc(m) + '</span><span><b>' + money(r.total) + '</b> 元</span></div>' +
+    (rows || '<div style="color:#999;font-size:14px">這個月還沒有資料</div>') +
+    '<div class="hint">當天關帳、所有人打卡完成後才會算出金額；之後補卡、請假或加班核准，會自動重算。實際金額以薪資單為準。</div></div>';
 }
 
 function toggleLeaveType(t) {
@@ -770,17 +868,12 @@ function toggleLeaveType(t) {
 function renderProfile() {
   const r = profData, p = r.profile;
   let html = '';
-  if (r.is_owner && r.staff && r.staff.length) {
-    html += '<div class="card"><label class="label">查看員工（負責人）</label><select class="select" onchange="openProfile(this.value)">' +
-      r.staff.map(s => '<option value="' + esc(s.employee_id) + '"' + (s.employee_id === p.employee_id ? ' selected' : '') + '>' + esc(s.name) + '</option>').join('') +
-      '</select></div>';
-  }
   html += '<div class="card"><div class="ps-h"><span>基本資料</span></div>' +
     '<div class="stat-row"><span style="color:#666">姓名</span><span>' + esc(p.name) + '</span></div>' +
     '<div class="stat-row"><span style="color:#666">身分</span><span>' + esc(p.employment_type) + '</span></div>' +
     '<div class="stat-row"><span style="color:#666">到職日</span><span>' + (p.hire_date ? esc(slashDate(p.hire_date)) : '—') + '</span></div>' +
     '<div class="stat-row" style="margin-bottom:0"><span style="color:#666">年資</span><span>' + esc(p.seniority) + '</span></div></div>';
-  if (p.employee_id === window.myEmployeeId && window.myRole !== '負責人') { html += '<div class="card" id="profBonus" style="display:none"></div>'; setTimeout(() => loadBonus(bonusMonth), 0); }
+  html += '<div class="card"><div class="ps-item" style="border:none" onclick="openBonus()"><div><div style="font-weight:600">營業額獎金</div><div class="ps-sub">本月營業額、獎金</div></div><div>›</div></div></div>';
 
   // 休假統計
   html += '<div class="card"><div class="ps-h"><span>休假統計</span></div>';
@@ -817,18 +910,16 @@ function renderProfile() {
       inner += '<div style="margin-top:8px">✅ 已核准折現，到期時併入 ' + Number(c.expiry.slice(5, 7)) + ' 月薪資（約 ' + money(c.cashout_estimate) + ' 元）</div>';
     } else if (c.pending) {
       inner += '<div style="margin-top:8px">⏳ 已選擇「' + esc(c.pending.choice) + '」，等待負責人核准</div>';
-      if (r.is_owner) {
-        inner += '<div class="btn-row"><button class="btn btn-primary" onclick="reviewExpiry(\'' + esc(c.pending.decision_id) + '\',\'approve\')">核准</button>' +
+      if (viewAs) {      // 特休到期的核准是負責人的操作，看員工畫面時也能按
+        inner += '<div class="hint" style="margin-top:6px">以下是負責人的核准按鈕，員工看不到</div><div class="btn-row"><button class="btn btn-primary" onclick="reviewExpiry(\'' + esc(c.pending.decision_id) + '\',\'approve\')">核准</button>' +
           '<button class="btn btn-secondary" onclick="reviewExpiry(\'' + esc(c.pending.decision_id) + '\',\'reject\')">退回</button></div>';
       }
-    } else if (!r.is_owner) {
+    } else {
       if (c.rejected) inner += '<div style="margin-top:6px;color:#c62828;font-size:13px">上次選擇的「' + esc(c.rejected) + '」未核准，請重新選擇</div>';
       inner += '<div style="margin-top:6px">沒休完的部分，請選擇：</div><div class="btn-row">' +
         (c.can_defer ? '<button class="btn btn-primary" onclick="chooseExpiry(\'' + esc(c.balance_id) + '\',\'遞延\')">遞延一年</button>' : '') +
         '<button class="btn btn-secondary" onclick="chooseExpiry(\'' + esc(c.balance_id) + '\',\'折現\')">折現（約 ' + money(c.cashout_estimate) + ' 元）</button></div>' +
         '<div class="hint">' + (c.can_defer ? '遞延只能一次；' : '已遞延過一次，到期只能折現；') + '送出後需負責人核准；到期前沒有選擇會折現。</div>';
-    } else {
-      inner += '<div class="hint" style="margin-top:6px">員工還沒選擇；到期前沒有選擇會自動折現（約 ' + money(c.cashout_estimate) + ' 元）。</div>';
     }
     html += '<div class="card" style="border:1px solid #f0c9a0"><div class="ps-h"><span>⏰ ' + esc(c.leave_type) + '即將到期</span></div>' +
       '<div style="font-size:14px;line-height:1.6">' + inner + '</div></div>';
@@ -861,7 +952,7 @@ async function chooseExpiry(balanceId, choice) {
 
 async function reviewExpiry(decisionId, decision) {
   try {
-    const r = await staffCall('expiryReview', {decision_id: decisionId, decision});
+    const r = await staffCall('expiryReview', {decision_id: decisionId, decision, asOwner: true});
     if (r.error) throw new Error(r.error);
     toast(decision === 'approve' ? '✅ 已核准' : '↩️ 已退回');
     openProfile();
@@ -1085,6 +1176,7 @@ function enterMenu(emp) {
   document.getElementById('outBanner').style.display = inLineApp() ? '' : 'none';
   document.getElementById('welcome').textContent = 'Hello~' + emp.name;
   applyRole(emp);
+  realMe = emp; paintViewPick();
   show('sMenu');
   warmClock();
 }
@@ -1101,7 +1193,7 @@ async function afterLogin() {
       lsSet(IKEY, null);
       const e = r.employee;
       lsSet(MEKEY, {employee_id: e.employee_id, name: e.name, role: e.role, employment_type: e.employment_type});
-      if (early) { document.getElementById('welcome').textContent = 'Hello~' + e.name; applyRole(e); }   // 可能已經點進打卡頁，不切換畫面
+      if (early) { realMe = e; if (viewAs && e.role !== '負責人') await setViewAs(''); if (!viewAs) { document.getElementById('welcome').textContent = 'Hello~' + e.name; applyRole(e); paintViewPick(); } }   // 可能已經點進打卡頁，不切換畫面
       else enterMenu(e);
       loadHolidayBanner();
       loadOvertimeBanner();
@@ -1631,7 +1723,7 @@ const GEOKEY = 'mtGeoOk', POS_AGE = 30000;
 let prePos = null, preTimer = null, preLeft = 0;
 function startPre() {
   stopPre();
-  if (!lsGet(GEOKEY)) return;
+  if (viewAs || !lsGet(GEOKEY)) return;
   preLeft = 5;
   (function go() {
     if (document.hidden || busy || preLeft-- <= 0) return;
@@ -1663,6 +1755,7 @@ function farText(msg) {
   return over > 0 ? '\n還差 ' + over + ' 公尺' : '';
 }
 async function doClock(type) {
+  if (viewAs) { toast('正在看員工的畫面，不能打卡'); return; }
   if (busy) return;
   busy = true; applyButtons();
   try {
